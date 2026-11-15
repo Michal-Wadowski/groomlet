@@ -1,7 +1,7 @@
 # Groomlet
 
 Search for a commercial space to rent for a dog-grooming salon in Warsaw, **Służew / Ksawerów only** (Mokotów).
-Every few hours the app reads the Mokotów search results of eleven portals, keeps the offers in the zone and the area
+Every hour the app reads the Mokotów search results of eleven portals, keeps the offers in the zone and the area
 range, joins the same place shown on several portals into one entry, and shows them newest first, with photos,
 descriptions and links to the originals.
 
@@ -71,7 +71,7 @@ reason on the Status page. Capture the new page as a fixture, fix the adapter an
 
 ## How a run works
 
-- Every 6 h ± 30 min (`groomlet.crawl.interval`, `jitter`). The job checks every 5 minutes whether a run is due.
+- Every hour ± 10 min, every portal (`groomlet.crawl.interval`, `jitter`). The job checks every 5 minutes whether a run is due.
 - Portals run in parallel. Each portal is read **one request at a time, 2–5 s apart**, with a browser's headers, at most
   150 offer pages per run. A 403 or 429 stops that portal's run; server errors are retried twice.
 - Search results first. An offer page is read only for a new offer, or when the price changed and the results lack

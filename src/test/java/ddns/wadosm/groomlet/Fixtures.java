@@ -44,7 +44,7 @@ public final class Fixtures {
     }
 
     public static GroomletProperties properties() {
-        return new GroomletProperties(25, 60, "test-agent", new GroomletProperties.Crawl(Duration.ofHours(6), Duration.ZERO,
+        return new GroomletProperties(25, 60, "test-agent", new GroomletProperties.Crawl(Duration.ofHours(1), Duration.ZERO,
                 Duration.ZERO, Duration.ZERO, Duration.ofSeconds(5), 150, 2, Duration.ofDays(180), Duration.ofDays(60), 4));
     }
 

@@ -22,7 +22,7 @@ export async function render(container, {refreshStatus}) {
     replaceChildren(container,
         el('section', {class: 'card'},
             el('h2', {}, icon('refresh'), 'Wyszukiwanie'),
-            el('p', {class: 'hint'}, `Co około 6 godzin portale są przeszukiwane po kolei, kilka sekund między stronami. Strefa: ${status.zone} `
+            el('p', {class: 'hint'}, `Co godzinę (± 10 min) każdy portal jest przeszukiwany, kilka sekund między stronami. Strefa: ${status.zone} `
                 + '(granice z OpenStreetMap, 100 m tolerancji), a bez dokładnej pozycji — słowa: Służew, Ksawerów, Wałbrzyska, Wernyhory, Bacha, metro Służew/Wilanowska, '
                 + 'w tytule lub adresie także Puławska, Niepodległości, Wilanowska.'),
             details(status),

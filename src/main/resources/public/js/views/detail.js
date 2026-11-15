@@ -7,6 +7,8 @@ const ZONE_COLOR = '#7c3aed';
 const MAP_ZOOM = 15;
 
 let openedId = null;
+/** The list's address, put back when the window closes (the window shows the place's own address meanwhile). */
+let listHash = null;
 let openedMap = null;
 let onChange = () => {};
 
@@ -18,8 +20,9 @@ export function setUpDialog(changed) {
         openedId = null;
         closeMap();
         if (location.hash.startsWith('#offer/')) {
-            history.replaceState(null, '', '#offers');
+            history.replaceState(null, '', listHash ?? '#offers');
         }
+        listHash = null;
     });
     dialog.addEventListener('click', event => {
         if (event.target === dialog) {
@@ -33,6 +36,10 @@ export async function openDialog(id) {
     const body = document.getElementById('offer-dialog-body');
     closeMap();
     openedId = id;
+    if (!location.hash.startsWith('#offer/')) {
+        listHash = location.hash || '#offers';
+    }
+    history.replaceState(null, '', `#offer/${encodeURIComponent(id)}`);
     replaceChildren(body, el('p', {class: 'empty'}, 'Wczytywanie…'));
     if (!dialog.open) {
         dialog.showModal();
@@ -88,6 +95,8 @@ function view(group, map) {
                     onChange();
                     document.getElementById('offer-dialog').close();
                 }}, icon(summary.dismissed ? 'undo' : 'x'), summary.dismissed ? ' Przywróć' : ' Odrzuć'),
+                el('a', {class: 'badge', href: `#offer/${encodeURIComponent(summary.id)}`, target: '_blank', rel: 'noopener'},
+                    icon('external'), 'Nowa karta'),
                 group.offers.map(offer => el('a', {class: 'badge', href: offer.url, target: '_blank', rel: 'noopener noreferrer'},
                     icon('external'), offer.label)))),
         gallery(group.images),

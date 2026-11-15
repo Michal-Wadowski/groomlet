@@ -229,7 +229,8 @@ textarea { width: 100%; font-family: ui-monospace, "SFMono-Regular", Menlo, mono
 .offer-price { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; }
 .offer-area { font-weight: 600; }
 .offer-rate { color: var(--muted); font-size: 0.85rem; }
-.offer-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.offer-title:hover { color: var(--accent); }
+.offer-title { color: inherit; text-decoration: none; font-weight: 500; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .offer-address { color: var(--soft); font-size: 0.9rem; display: flex; gap: 0.3rem; align-items: center; }
 .offer-address .icon { color: var(--muted); }
 .offer-meta { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; color: var(--muted); font-size: 0.8rem; margin-top: 0.2rem; }

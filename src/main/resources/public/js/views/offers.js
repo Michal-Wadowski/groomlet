@@ -110,6 +110,14 @@ function plural(count) {
     return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'miejsca' : 'miejsc';
 }
 
+export function offerHref(id) {
+    return `#offer/${encodeURIComponent(id)}`;
+}
+
+function plainClick(event) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+}
+
 function card(group, selection, list, count, parameters) {
     const reload = () => load(list, count, selection, parameters);
     const action = (iconName, title, onclick, extraClass = '') => el('button', {type: 'button', class: `icon-button ${extraClass}`, title,
@@ -121,9 +129,21 @@ function card(group, selection, list, count, parameters) {
         ? group.images.map(url => el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
             onerror: event => event.target.remove()}))
         : [el('div', {class: 'no-photo'}, icon('photo'), ' brak zdjęć')];
+    const href = offerHref(group.id);
+    // Real links, so a middle click or Ctrl/Cmd+click opens the place in a new tab; a plain click opens the window here
+    const openHere = event => {
+        if (plainClick(event)) {
+            event.preventDefault();
+            openDialog(group.id);
+        }
+    };
     return el('article', {class: `offer-card${group.active ? '' : ' ended'}${mergeSource === group.id ? ' merge-source' : ''}`,
-            onclick: () => openDialog(group.id)},
-        el('div', {class: 'strip'}, photos),
+            onclick: event => {
+                if (plainClick(event) && !event.target.closest('a, button')) {
+                    openDialog(group.id);
+                }
+            }},
+        el('a', {class: 'strip', href, onclick: openHere}, photos),
         group.imageCount > 1 ? el('span', {class: 'photo-count'}, `${group.imageCount} zdjęć`) : null,
         el('div', {class: 'card-actions'},
             action(group.favorite ? 'starFilled' : 'star', group.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', async () => {
@@ -156,7 +176,7 @@ function card(group, selection, list, count, parameters) {
                 el('span', {class: 'offer-price'}, formatPrice(group.price), group.priceMax ? ` – ${formatPrice(group.priceMax)}` : ''),
                 el('span', {class: 'offer-area'}, formatArea(group.area)),
                 el('span', {class: 'offer-rate'}, formatRate(group.pricePerM2))),
-            el('div', {class: 'offer-title'}, group.title ?? '(bez tytułu)'),
+            el('a', {class: 'offer-title', href, onclick: openHere}, group.title ?? '(bez tytułu)'),
             group.address ? el('div', {class: 'offer-address'}, icon('pin'), group.address) : null,
             el('div', {class: 'offer-meta'},
                 group.isNew ? el('span', {class: 'badge new'}, 'nowe') : null,

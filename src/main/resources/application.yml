@@ -24,8 +24,9 @@ groomlet:
   area-max: 60
   user-agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
   crawl:
-    interval: 6h
-    jitter: 30m
+    # Every portal every hour; a run with nothing new is a few search pages per portal
+    interval: 1h
+    jitter: 10m
     # Polite pace: one request at a time per portal, a few seconds apart (portals run in parallel)
     min-delay: 2s
     max-delay: 5s
