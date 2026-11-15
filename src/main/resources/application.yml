@@ -1,0 +1,48 @@
+micronaut:
+  application:
+    name: groomlet
+  # Empty lists and nulls are written too: the web app and the stored records rely on every field being there
+  serde:
+    serialization:
+      inclusion: always
+  server:
+    responses:
+      file:
+        # Browsers revalidate the web app on every load, so a deploy is visible at once
+        cache-seconds: 0
+  # Web app (src/main/resources/public) served next to the API, so one build produces both
+  router:
+    static-resources:
+      default:
+        enabled: true
+        paths: classpath:public
+        mapping: /**
+
+groomlet:
+  # Kept from the portals; the list in the app filters further (default 30-50 m²)
+  area-min: 25
+  area-max: 60
+  user-agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+  crawl:
+    interval: 6h
+    jitter: 30m
+    # Polite pace: one request at a time per portal, a few seconds apart (portals run in parallel)
+    min-delay: 2s
+    max-delay: 5s
+    request-timeout: 30s
+    max-details-per-source: 150
+    missed-runs-before-check: 2
+    max-age: 180d
+    purge-after: 60d
+    images-per-offer: 4
+  # Scheduled runs are enabled per environment (minipc), so tests and local runs never crawl on their own
+  schedule:
+    enabled: false
+    initial-delay: 2m
+    tick: 5m
+  mongodb:
+    database: groomlet
+
+# Real URI (with credentials) comes from the secrets file, see config/secrets.example.yml
+mongodb:
+  uri: mongodb://localhost:27017

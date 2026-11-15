@@ -1,0 +1,18 @@
+Thumbs.db
+target/
+out/
+.micronaut/
+*.iml
+*.ipr
+*.iws
+.project
+.settings
+.classpath
+.factorypath
+build/
+# Tooling
+.idea/
+.DS_Store
+
+# Local secrets
+.groomlet/

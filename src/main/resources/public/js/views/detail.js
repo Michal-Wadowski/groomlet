@@ -1,0 +1,153 @@
+import {fetchGroup, setDismissed, setFavorite, splitOffer} from '../api.js';
+import {details, el, errorBox, replaceChildren} from '../dom.js';
+import {formatArea, formatDate, formatDateTime, formatPrice, formatRate} from '../format.js';
+import {icon} from '../icons.js';
+
+const ZONE_COLOR = '#7c3aed';
+const MAP_ZOOM = 15;
+
+let openedId = null;
+let openedMap = null;
+let onChange = () => {};
+
+/** The list reloads after a change made in the window (favourite, dismiss, split). */
+export function setUpDialog(changed) {
+    onChange = changed;
+    const dialog = document.getElementById('offer-dialog');
+    dialog.addEventListener('close', () => {
+        openedId = null;
+        closeMap();
+        if (location.hash.startsWith('#offer/')) {
+            history.replaceState(null, '', '#offers');
+        }
+    });
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) {
+            dialog.close();
+        }
+    });
+}
+
+export async function openDialog(id) {
+    const dialog = document.getElementById('offer-dialog');
+    const body = document.getElementById('offer-dialog-body');
+    closeMap();
+    openedId = id;
+    replaceChildren(body, el('p', {class: 'empty'}, 'Wczytywanie…'));
+    if (!dialog.open) {
+        dialog.showModal();
+    }
+    try {
+        const group = await fetchGroup(id);
+        if (openedId !== id || !dialog.open) {
+            return;
+        }
+        const map = el('div', {class: 'detail-map'});
+        replaceChildren(body, view(group, map));
+        if (group.geo) {
+            openedMap = drawMap(map, group.geo);
+        } else {
+            map.remove();
+        }
+    } catch (error) {
+        replaceChildren(body, errorBox(error));
+    }
+}
+
+function closeMap() {
+    openedMap?.remove();
+    openedMap = null;
+}
+
+function view(group, map) {
+    const summary = group.summary;
+    const panel = el('div', {class: 'source-panel'});
+    const tabs = el('div', {class: 'source-tabs'});
+    const select = index => {
+        [...tabs.children].forEach((tab, tabIndex) => tab.classList.toggle('active', tabIndex === index));
+        replaceChildren(panel, offerPanel(summary, group.offers[index], group.offers.length > 1));
+    };
+    group.offers.forEach((offer, index) => tabs.append(el('button', {type: 'button', onclick: () => select(index)},
+        offer.label, offer.active ? '' : ' (zakończone)')));
+    const result = el('article', {},
+        el('div', {class: 'detail-head'},
+            el('h2', {}, summary.title ?? '(bez tytułu)'),
+            el('div', {class: 'offer-figures'},
+                el('span', {class: 'offer-price'}, formatPrice(summary.price), summary.priceMax ? ` – ${formatPrice(summary.priceMax)}` : ''),
+                el('span', {class: 'offer-area'}, formatArea(summary.area)),
+                el('span', {class: 'offer-rate'}, formatRate(summary.pricePerM2))),
+            summary.address ? el('div', {class: 'offer-address'}, icon('pin'), summary.address) : null,
+            el('div', {class: 'actions'},
+                el('button', {type: 'button', class: summary.favorite ? '' : 'secondary', onclick: async () => {
+                    await setFavorite(summary.id, !summary.favorite);
+                    onChange();
+                    openDialog(summary.id);
+                }}, icon(summary.favorite ? 'starFilled' : 'star'), summary.favorite ? ' W ulubionych' : ' Do ulubionych'),
+                el('button', {type: 'button', class: summary.dismissed ? '' : 'secondary', onclick: async () => {
+                    await setDismissed(summary.id, !summary.dismissed);
+                    onChange();
+                    document.getElementById('offer-dialog').close();
+                }}, icon(summary.dismissed ? 'undo' : 'x'), summary.dismissed ? ' Przywróć' : ' Odrzuć'),
+                group.offers.map(offer => el('a', {class: 'badge', href: offer.url, target: '_blank', rel: 'noopener noreferrer'},
+                    icon('external'), offer.label)))),
+        gallery(group.images),
+        tabs,
+        panel,
+        map,
+        el('p', {class: 'hint'}, `Strefa: ${summary.zoneReason ?? '—'}. Pierwszy raz widziane ${formatDateTime(summary.firstSeenAt)}.`));
+    select(0);
+    return result;
+}
+
+function gallery(images) {
+    if (!images.length) {
+        return el('p', {class: 'empty'}, 'Brak zdjęć.');
+    }
+    const main = el('img', {class: 'gallery-main', src: images[0], alt: '', referrerpolicy: 'no-referrer'});
+    const thumbs = el('div', {class: 'gallery-thumbs'});
+    const show = index => {
+        main.src = images[index];
+        [...thumbs.children].forEach((thumb, thumbIndex) => thumb.classList.toggle('active', thumbIndex === index));
+    };
+    images.forEach((url, index) => thumbs.append(el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+        class: index === 0 ? 'active' : '', onclick: () => show(index), onerror: event => event.target.remove()})));
+    main.addEventListener('click', () => {
+        const active = [...thumbs.children].findIndex(thumb => thumb.classList.contains('active'));
+        show((active + 1) % thumbs.children.length);
+    });
+    return el('div', {}, main, thumbs);
+}
+
+function offerPanel(summary, offer, canSplit) {
+    const attributes = Object.entries(offer.attributes ?? {}).filter(([, value]) => value);
+    return el('div', {},
+        details([
+            ['Portal', el('a', {href: offer.url, target: '_blank', rel: 'noopener noreferrer', class: 'external'}, offer.label, icon('external'))],
+            ['Tytuł', offer.title],
+            ['Cena', offer.price !== null ? formatPrice(offer.price) : null],
+            ['Metraż', offer.area !== null ? formatArea(offer.area) : null],
+            ['Adres', offer.address],
+            ['Dodano', offer.postedAt ? formatDate(offer.postedAt) : null],
+            ['Widziane', `${formatDateTime(offer.firstSeenAt)} – ${formatDateTime(offer.lastSeenAt)}`],
+            ['Stan', offer.active ? 'aktywne' : `zakończone: ${offer.inactiveReason ?? ''}`],
+            ['Strefa', offer.zoneReason],
+            ...attributes.map(([name, value]) => [name, value]),
+        ]),
+        el('div', {class: 'description'}, offer.description || 'Brak opisu.'),
+        canSplit ? el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', onclick: async () => {
+            await splitOffer(summary.id, offer.id);
+            onChange();
+            openDialog(summary.id);
+        }}, `To inne miejsce — wydziel ofertę z ${offer.label}`)) : null);
+}
+
+function drawMap(container, geo) {
+    const map = L.map(container, {scrollWheelZoom: false}).setView([geo.lat, geo.lon], MAP_ZOOM);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap',
+    }).addTo(map);
+    L.marker([geo.lat, geo.lon]).addTo(map).bindPopup(geo.precise ? 'Pozycja z ogłoszenia' : 'Przybliżona pozycja (środek dzielnicy)');
+    (window.groomletZone ?? []).forEach(area => L.polygon(area.points, {color: ZONE_COLOR, weight: 1.5, fillOpacity: 0.06})
+        .bindTooltip(area.name).addTo(map));
+    return map;
+}

@@ -1,0 +1,6 @@
+# Development on this machine: MICRONAUT_ENVIRONMENTS=local, MICRONAUT_CONFIG_FILES=.groomlet/secrets.yml.
+# Same MongoDB and the same database as minipc, so the first (long) crawl done locally is already there after deploy.
+# Scheduled runs stay off: start a run with "Szukaj teraz", and stop the local app once minipc runs.
+groomlet:
+  mongodb:
+    database: groomlet

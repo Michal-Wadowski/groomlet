@@ -1,0 +1,6 @@
+# Deployment on minipc (container): MICRONAUT_ENVIRONMENTS=minipc, MICRONAUT_CONFIG_FILES=/run/secrets/groomlet.yml.
+groomlet:
+  schedule:
+    enabled: true
+  mongodb:
+    database: groomlet
