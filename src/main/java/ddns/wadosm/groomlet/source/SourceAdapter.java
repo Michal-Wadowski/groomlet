@@ -22,4 +22,12 @@ public interface SourceAdapter {
      * Reads the offer's own page: completes a listing from the search, or checks whether it still exists.
      */
     DetailResult detail(Fetcher fetcher, Listing listing);
+
+    /**
+     * True when the search returns every matching offer, complete: an offer missing from it has ended, and its page
+     * is never read to check.
+     */
+    default boolean searchListsEverything() {
+        return false;
+    }
 }

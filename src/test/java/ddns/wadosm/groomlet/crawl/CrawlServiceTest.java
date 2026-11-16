@@ -128,6 +128,21 @@ class CrawlServiceTest {
     }
 
     @Test
+    void portalWhoseSearchListsEverythingIsNeverAskedAboutMissingOffers() {
+        adapter.complete = true;
+        adapter.results.add(listed("1", 40.0).withGeo(SLUZEW).withComplete(true));
+        crawl.crawlSource(adapter);
+        adapter.results.clear();
+
+        crawl.crawlSource(adapter);
+        SourceRun run = crawl.crawlSource(adapter);
+
+        assertThat(adapter.detailCalls).isEmpty();
+        assertThat(run.ended()).isEqualTo(1);
+        assertThat(offers.find("fake:1").orElseThrow().inactiveReason()).isEqualTo("zniknęło z wyników wyszukiwania");
+    }
+
+    @Test
     void failedSearchEndsNothing() {
         adapter.results.add(listed("1", 40.0));
         adapter.details.put("1", listed("1", 40.0).withGeo(SLUZEW).withComplete(true));
@@ -184,6 +199,12 @@ class CrawlServiceTest {
         final Map<String, Listing> details = new HashMap<>();
         final List<String> detailCalls = new ArrayList<>();
         boolean failSearch;
+        boolean complete;
+
+        @Override
+        public boolean searchListsEverything() {
+            return complete;
+        }
 
         @Override
         public String id() {

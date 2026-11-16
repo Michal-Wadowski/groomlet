@@ -57,6 +57,7 @@ public class CrawlService {
     private static final String NOTICE_EXPIRED = "koniec publikacji";
     private static final String OUT_OF_RANGE = "metraż %s m² poza zakresem";
     private static final String NO_AREA = "brak metrażu";
+    private static final String NOT_LISTED = "zniknęło z wyników wyszukiwania";
 
     private final List<SourceAdapter> adapters;
     private final OfferStore offers;
@@ -286,6 +287,11 @@ public class CrawlService {
 
     private void checkMissing(SourceAdapter adapter, Fetcher fetcher, Offer offer, Counters counters) {
         int missed = offer.missedRuns() + 1;
+        if (adapter.searchListsEverything() && missed >= properties.crawl().missedRunsBeforeCheck()) {
+            offers.save(offer.deactivated(NOT_LISTED, clock.instant()).withMissedRuns(missed));
+            counters.ended++;
+            return;
+        }
         if (missed < properties.crawl().missedRunsBeforeCheck() || counters.details >= properties.crawl().maxDetailsPerSource()) {
             offers.save(offer.withMissedRuns(missed));
             return;

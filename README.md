@@ -51,7 +51,7 @@ stored offers on the next start of the app.
 | Portal | How it is read | Area filter | Notes |
 |---|---|---|---|
 | Otodom | `__NEXT_DATA__` JSON of search and offer pages | portal | coordinates on the offer page |
-| OLX | the JSON API the search page itself loads (`/api/v1/offers`, district Mokotów) | portal | results already complete; pin precise only when the seller shows it |
+| OLX | the JSON API the search page itself loads (`/api/v1/offers`, district Mokotów) | portal | results already complete, so single offers are never requested (OLX answers 403 to its per-offer endpoint); an offer missing from 2 searches ends; pin precise only when the seller shows it |
 | Gratka, Morizon | same Nuxt platform: schema.org list, `__NUXT_DATA__` on the offer page | portal | pin precise only with a street |
 | Nieruchomości-online | schema.org on search and offer pages | portal | |
 | Domiporta | HTML cards, schema.org + microdata on the offer page | portal | |

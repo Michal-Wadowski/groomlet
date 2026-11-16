@@ -26,8 +26,9 @@ import java.util.stream.StreamSupport;
 
 /**
  * olx.pl through the JSON its own search page loads ({@code /api/v1/offers}): category "biura i lokale - wynajem",
- * district Mokotów, area range, newest first. Every result already has the description, photos and position, so
- * offer pages are read only to check whether an offer still exists.
+ * district Mokotów, area range, newest first. Every result already has the description, photos and position, and
+ * all results fit in one or two requests, so single offers are never read: OLX's CDN refuses its per-offer endpoint
+ * ({@code /api/v1/offers/<id>}) with 403 to clients like this one.
  */
 @Singleton
 public class OlxAdapter implements SourceAdapter {
@@ -104,6 +105,11 @@ public class OlxAdapter implements SourceAdapter {
                 .active(ACTIVE.equals(item.path("status").asString(ACTIVE)))
                 .attributes(attributes)
                 .build();
+    }
+
+    @Override
+    public boolean searchListsEverything() {
+        return true;
     }
 
     @Override
