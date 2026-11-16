@@ -152,8 +152,9 @@ function offerPanel(summary, offer, canSplit) {
 
 function drawMap(container, geo) {
     const map = L.map(container, {scrollWheelZoom: false}).setView([geo.lat, geo.lon], MAP_ZOOM);
+    // OpenStreetMap's tile policy refuses requests without a Referer; photos of the portals are the ones sent without
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '&copy; OpenStreetMap',
+        maxZoom: 19, attribution: '&copy; OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin',
     }).addTo(map);
     L.marker([geo.lat, geo.lon]).addTo(map).bindPopup(geo.precise ? 'Pozycja z ogłoszenia' : 'Przybliżona pozycja (środek dzielnicy)');
     (window.groomletZone ?? []).forEach(area => L.polygon(area.points, {color: ZONE_COLOR, weight: 1.5, fillOpacity: 0.06})
