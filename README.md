@@ -14,14 +14,14 @@ descriptions and links to the originals.
 |---|---|
 | Oferty | Active places in the zone, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order. |
 | Ulubione | Places marked with the star, also after the offer ended. |
-| Odrzucone | Places dismissed with ×; "Przywróć" brings one back. |
+| Odrzucone | Places dismissed with the thumbs-down; "Przywróć" brings one back. |
 | Poza strefą | Active offers in the area range that the zone filter left out, to check it. |
 | Zakończone | Places whose offers all ended. |
 | Status | Last and next run, result of every portal, "Szukaj teraz" (all portals or one). |
 
 - **Click a card** for the window with all photos of all portals, each portal's own description and details (a tab per
   portal), the links, and a map with the zone circles.
-- **Star / ×** belong to the place, not to one portal's offer: a dismissed place stays dismissed when the same offer is
+- **Star / thumbs-down** belong to the place, not to one portal's offer: a dismissed place stays dismissed when the same offer is
   re-published (it joins the old group), and a favourite is never deleted.
 - **Wrong grouping:** in the window, "To inne miejsce — wydziel ofertę" takes one portal's offer out. Two cards that
   are the same place: the link icon on one, then on the other.

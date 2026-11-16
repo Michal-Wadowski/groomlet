@@ -167,7 +167,7 @@ function card(group, selection, list, count, parameters) {
                     await setDismissed(group.id, false);
                     await reload();
                 })
-                : action('x', 'Odrzuć', async () => {
+                : action('thumbsDown', 'Odrzuć', async () => {
                     await setDismissed(group.id, true);
                     await reload();
                 }, 'danger-hover')),

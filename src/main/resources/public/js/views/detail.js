@@ -94,7 +94,7 @@ function view(group, map) {
                     await setDismissed(summary.id, !summary.dismissed);
                     onChange();
                     document.getElementById('offer-dialog').close();
-                }}, icon(summary.dismissed ? 'undo' : 'x'), summary.dismissed ? ' Przywróć' : ' Odrzuć'),
+                }}, icon(summary.dismissed ? 'undo' : 'thumbsDown'), summary.dismissed ? ' Przywróć' : ' Odrzuć'),
                 el('a', {class: 'badge', href: `#offer/${encodeURIComponent(summary.id)}`, target: '_blank', rel: 'noopener'},
                     icon('external'), 'Nowa karta'),
                 group.offers.map(offer => el('a', {class: 'badge', href: offer.url, target: '_blank', rel: 'noopener noreferrer'},

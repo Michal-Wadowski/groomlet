@@ -13,7 +13,7 @@ const STATUS_REFRESH_WHILE_RUNNING_MS = 5 * 1000;
 const VIEWS = {
     offers: {view: offers, label: 'Oferty', icon: 'list', selection: 'active'},
     favorites: {view: offers, label: 'Ulubione', icon: 'star', selection: 'favorites'},
-    dismissed: {view: offers, label: 'Odrzucone', icon: 'trash', selection: 'dismissed'},
+    dismissed: {view: offers, label: 'Odrzucone', icon: 'thumbsDown', selection: 'dismissed'},
     outside: {view: offers, label: 'Poza strefą', icon: 'compass', selection: 'outside'},
     ended: {view: offers, label: 'Zakończone', icon: 'archive', selection: 'ended'},
     status: {view: status, label: 'Status', icon: 'pulse'},
