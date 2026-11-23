@@ -6,17 +6,16 @@ import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Reads unread offers every tick. Enabled per environment ("groomlet.llm.enabled"), so tests and the local copy never
- * use the model on their own.
+ * Reads the facts of new and changed offers every tick. Enabled per environment ("groomlet.facts.enabled").
  */
 @Singleton
 @RequiredArgsConstructor
-@Requires(property = "groomlet.llm.enabled", value = "true")
+@Requires(property = "groomlet.facts.enabled", value = "true")
 public class EnrichmentJob {
 
     private final EnrichmentService enrichment;
 
-    @Scheduled(initialDelay = "${groomlet.schedule.initial-delay}", fixedDelay = "${groomlet.llm.tick}")
+    @Scheduled(initialDelay = "${groomlet.schedule.initial-delay}", fixedDelay = "${groomlet.facts.tick}")
     void tick() {
         enrichment.runBatch();
     }

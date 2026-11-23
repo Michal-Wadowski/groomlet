@@ -96,8 +96,6 @@ final class MongoStores {
     @Singleton
     static class MongoEnrichmentStore implements EnrichmentStore {
 
-        private static final String STATUS = "status";
-
         private final MongoCollection<Document> collection;
         private final JsonCodec codec;
 
@@ -114,12 +112,6 @@ final class MongoStores {
         @Override
         public Optional<Enrichment> find(String offerId) {
             return Optional.ofNullable(collection.find(Filters.eq(ID, offerId)).first()).map(document -> codec.read(document, Enrichment.class));
-        }
-
-        @Override
-        public Optional<Enrichment> doneWithHash(String inputHash) {
-            return Optional.ofNullable(collection.find(Filters.and(Filters.eq(GroomletDatabase.INPUT_HASH_FIELD, inputHash),
-                    Filters.eq(STATUS, Enrichment.Status.DONE.name()))).first()).map(document -> codec.read(document, Enrichment.class));
         }
 
         @Override

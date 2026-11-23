@@ -115,14 +115,14 @@ function view(group, map) {
 function factsCard(summary) {
     const chips = factChips(summary.facts);
     if (!chips.length && !summary.facts?.notes) {
-        return summary.factsPending ? el('p', {class: 'hint'}, 'Opis czeka na odczytanie przez lokalny model językowy (piętro, przeznaczenie, media).') : null;
+        return summary.factsPending ? el('p', {class: 'hint'}, 'Opis czeka na odczytanie (piętro, przeznaczenie, media).') : null;
     }
     return el('section', {class: 'facts-card'},
-        el('h3', {}, 'Z opisu (AI)'),
+        el('h3', {}, 'Z opisu'),
         el('div', {class: 'offer-facts'}, chips.map(chip =>
             el('span', {class: `fact${chip.positive === true ? ' yes' : chip.positive === false ? ' no' : ''}`}, chip.text))),
         summary.facts?.notes ? el('p', {class: 'notes'}, summary.facts.notes) : null,
-        el('p', {class: 'hint'}, 'Odczytane z opisów przez lokalny model językowy; może się mylić — sprawdź w ogłoszeniu.'));
+        el('p', {class: 'hint'}, 'Odczytane z opisów regułami (słowa kluczowe); mogą się mylić — sprawdź w ogłoszeniu.'));
 }
 
 /** The description's Markdown as elements; text only, never HTML. */
@@ -169,7 +169,7 @@ function offerPanel(summary, offer, canSplit) {
             ['Stan', offer.active ? 'aktywne' : `zakończone: ${offer.inactiveReason ?? ''}`],
             ['Strefa', offer.zoneReason],
             ['Położenie', offer.location ? `${formatLocation(offer.location) || '—'} (${offer.location.reason})` : null],
-            ['AI', offer.factsError ? `nie udało się odczytać: ${offer.factsError}` : null],
+            ['Odczyt opisu', offer.factsError ? `nie udało się odczytać: ${offer.factsError}` : null],
             ...attributes.map(([name, value]) => [name, value]),
         ]),
         description(offer.description),

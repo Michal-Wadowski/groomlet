@@ -18,7 +18,6 @@ public class GroomletDatabase {
     static final String GROUPS = "groups";
     static final String STATE = "state";
     static final String ENRICHMENTS = "enrichments";
-    static final String INPUT_HASH_FIELD = "inputHash";
     static final String SOURCE_FIELD = "listing.source";
 
     private final MongoDatabase database;
@@ -26,7 +25,6 @@ public class GroomletDatabase {
     public GroomletDatabase(MongoClient client, @Value("${groomlet.mongodb.database}") String databaseName) {
         this.database = client.getDatabase(databaseName);
         collection(OFFERS).createIndex(Indexes.ascending(SOURCE_FIELD));
-        collection(ENRICHMENTS).createIndex(Indexes.ascending(INPUT_HASH_FIELD));
     }
 
     MongoCollection<Document> collection(String name) {

@@ -28,7 +28,7 @@ import java.util.Optional;
 public class CrawlController {
 
     private static final String ALREADY_RUNNING = "Wyszukiwanie już trwa.";
-    private static final String LLM_RUNNING = "Model językowy już czyta oferty.";
+    private static final String FACTS_RUNNING = "Odczyt faktów już trwa.";
 
     private final CrawlService crawl;
     private final GroupService groups;
@@ -52,7 +52,7 @@ public class CrawlController {
      */
     @Serdeable
     public record Status(boolean running, CrawlState state, List<SourceStatus> sources, String zone, List<ZoneArea> areas,
-                         List<District> districts, EnrichmentService.Progress llm, String gazetteer) {
+                         List<District> districts, EnrichmentService.Progress facts, String gazetteer) {
     }
 
     @Serdeable
@@ -78,12 +78,12 @@ public class CrawlController {
     }
 
     /**
-     * Reads unread offers with the language model now (the job does it every few minutes when enabled).
+     * Reads the facts of new and changed offers now (the job does it every few minutes when enabled).
      */
     @Post("/enrich")
     public HttpResponse<?> enrich() {
         if (enrichment.progress().running()) {
-            return HttpResponse.status(HttpStatus.CONFLICT).body(new Problem(LLM_RUNNING));
+            return HttpResponse.status(HttpStatus.CONFLICT).body(new Problem(FACTS_RUNNING));
         }
         Thread.ofVirtual().name("enrich").start(enrichment::runBatch);
         return HttpResponse.accepted();

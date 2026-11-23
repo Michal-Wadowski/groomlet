@@ -10,7 +10,7 @@ const DEFAULT_FILTERS = {areaMin: '30', areaMax: '50'};
 const FILTER_NAMES = ['q', 'areaMin', 'areaMax', 'priceMin', 'priceMax', 'source', 'sort', 'district', 'quarter', 'core', 'maxFloor', 'use',
     'features'];
 const FLOORS = {'': 'Dowolne piętro', '-1': 'Suterena', '0': 'Parter', '1': 'Do 1. piętra'};
-/** Facts the model read that a place must have; the API names (GroupFilter.Feature). */
+/** Facts read from the descriptions that a place must have; the API names (GroupFilter.Feature). */
 const FEATURES = {
     'street-entrance': 'wejście od ulicy', 'shop-window': 'witryna', water: 'woda', toilet: 'WC', parking: 'parking',
     'no-steps': 'bez schodów', 'not-residential': 'nie w bloku',
@@ -74,8 +74,8 @@ export async function render(container, options) {
                 plainSelect('use', 'Przeznaczenie', {'': 'Dowolne przeznaczenie',
                     ...Object.fromEntries(Object.entries(USE_LABELS).map(([key, label]) => [key.toLowerCase(), label]))}, parameters, changed),
                 featureChecks(parameters, changed),
-                el('span', {class: 'hint', title: 'Piętro, przeznaczenie i cechy odczytuje z opisów lokalny model językowy, '
-                        + 'stopniowo i nie zawsze bezbłędnie. Filtr pokazuje tylko miejsca, dla których to odczytał.'}, '(z opisu, AI)'))),
+                el('span', {class: 'hint', title: 'Piętro, przeznaczenie i cechy są odczytywane z opisów regułami (słowa kluczowe), '
+                        + 'nie zawsze bezbłędnie. Filtr pokazuje tylko miejsca, których opis to podaje.'}, '(z opisu)'))),
         mergeSource ? el('div', {class: 'banner banner-info'}, icon('link'),
             el('span', {}, 'Wybierz drugą ofertę (ikona łącza), aby połączyć je w jedno miejsce.'),
             el('a', {href: '#', onclick: event => {
@@ -183,9 +183,9 @@ function locationLine(group) {
 function factLine(group) {
     const chips = factChips(group.facts);
     if (!chips.length) {
-        return group.factsPending && group.inZone ? el('div', {class: 'offer-facts pending'}, 'opis czeka na odczytanie przez AI') : null;
+        return group.factsPending && group.inZone ? el('div', {class: 'offer-facts pending'}, 'opis czeka na odczytanie') : null;
     }
-    return el('div', {class: 'offer-facts', title: 'Odczytane z opisu przez lokalny model językowy; może się mylić.'},
+    return el('div', {class: 'offer-facts', title: 'Odczytane z opisu regułami; może się mylić.'},
         chips.map(chip => el('span', {class: `fact${chip.positive === true ? ' yes' : chip.positive === false ? ' no' : ''}`}, chip.text)));
 }
 

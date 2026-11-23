@@ -100,11 +100,6 @@ public final class InMemoryStores {
         }
 
         @Override
-        public Optional<Enrichment> doneWithHash(String inputHash) {
-            return enrichments.values().stream().filter(enrichment -> enrichment.done() && enrichment.inputHash().equals(inputHash)).findFirst();
-        }
-
-        @Override
         public void save(Enrichment enrichment) {
             enrichments.put(enrichment.offerId(), enrichment);
         }

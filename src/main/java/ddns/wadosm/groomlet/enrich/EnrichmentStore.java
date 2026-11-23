@@ -10,9 +10,6 @@ public interface EnrichmentStore {
 
     Optional<Enrichment> find(String offerId);
 
-    /** A finished reading of the same text (the same ad on another portal). */
-    Optional<Enrichment> doneWithHash(String inputHash);
-
     void save(Enrichment enrichment);
 
     void delete(Collection<String> offerIds);

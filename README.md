@@ -4,8 +4,8 @@ Search for a commercial space to rent for a dog-grooming salon in Warsaw: **Moko
 preferred. Every hour the app reads the Mokotów, Ursynów and whole-Warsaw search results of eleven portals, keeps the
 offers in the range and the area range, labels each with its district, MSI quarter and street, joins the same place
 shown on several portals into one entry, and shows them newest first, with photos, descriptions and links to the
-originals. A local language model then reads each description, slowly and in the background, for the floor, the
-unit's current or former use, water, shop window, entrance and other facts that matter for a grooming salon.
+originals. Keyword rules then read each description, in the background, for the floor, the unit's current or former
+use, water, shop window, entrance and other facts that matter for a grooming salon.
 
 - minipc (after deploy): <http://192.168.0.52/groomlet/> on the LAN; password-protected from outside.
 - Locally: <http://localhost:8080/>.
@@ -117,32 +117,36 @@ shown): it often has the portal's parameters that the description lacks (Otodom'
 "Piętro"). Readability fails on some layouts (Adresowo) and finds nothing in a bare description fragment; then there is no
 page text. ETO notices take their text from Readability first, from their own selectors otherwise.
 
-## Facts read by the language model
+## Facts read from the descriptions
 
-`enrich/`: the self-hosted LLM of the redmi-llm project (LFM3 1.7B on a phone, about 10 tokens/s, shared with other
-users) reads each offer and stores what it found apart from the offer (collection `enrichments`). The crawl never waits
-for it: an offer is shown at once and gets its facts when read.
+`enrich/`: keyword rules read each offer's text and store what they found apart from the offer (collection
+`enrichments`). The crawl never waits for them: an offer is shown at once and gets its facts at the next tick (5 min).
 
 - **Fields:** floor (suterena, parter, wysoki parter, 1, 2, 3, 4+, kilka), current or former use (fryzjer/kosmetyka,
-  zwierzęta, medyczny, sklep, gastronomia, biuro, usługi, magazyn, surowy, inny) with the ad's own words, street entrance,
-  shop window, water, sewage, WC, ventilation, parking, residential building, step-free entrance, and a short note on
-  animals, noise, trade restrictions, shower or floor drain. Yes/no fields are "tak"/"nie"/"?" in the reply: with plain
-  booleans the small model wrote false for whatever the ad did not mention.
-- **Input:** title, address, the portal's parameters, the Markdown description, then the lines of the page text that the
-  description lacks; cut to 4500 characters (prompt processing is the slow part).
-- **Request:** temperature 0, reasoning off, the reply constrained to a JSON schema (llama.cpp grammar). The system prompt
-  (`src/main/resources/llm/facts-system.md`: field definitions and one example, ~1.2k tokens) goes first, byte-identical,
-  with a named prompt cache (`X-Cache-Key: groomlet-facts-<prompt hash>`): the node keeps it across requests and model
-  switches, so each offer costs only its own text. Measured: 40 s cold, ~17–20 s per offer with the cache, mostly the
-  ~150 answer tokens.
-- **Pace:** a job every 5 min reads due offers one at a time, 20 s pause after each, at most 20 min per run
-  (`groomlet.llm.*`). Only active offers in the range and area range, Służew/Ksawerów first, then newest first. The same
-  text on another portal reuses the reading (same input hash); a changed description or prompt is read again. An
-  unreachable model stops the run without counting against the offer; a failed reading is retried after 6 h, 3 times at
-  most.
-- Enabled on minipc only (`groomlet.llm.enabled`), where it calls the gateway container directly
-  (`http://redmi-llm-service:8080/v1`). Locally: Status → "Odczytaj teraz" (`POST /api/enrich`) uses the LAN gateway.
-- The filters on facts show only places whose facts are known; the model can be wrong, the window says so.
+  zwierzęta, medyczny, sklep, gastronomia, biuro, magazyn, surowy), street entrance, shop window, water, sewage, WC,
+  ventilation, parking, residential building, step-free entrance, and up to two of the ad's own sentences on animals,
+  noise, trade restrictions, shower, floor drain or the housing association. Unknown when the text does not say.
+- **Input** (`OfferText`): title, address, the portal's parameters, the description without boilerplate, phone numbers
+  and links, then the "key: value" lines and bullets of the page text that the description lacks. Boilerplate: a
+  sentence of 8+ words found in the descriptions of 3+ places (an agency's or a building manager's standard text),
+  unless it has a fact word (witryna, toaleta, piętro…), which may be a fact repeated across the units of one building.
+- **Rules** (`KeywordFacts`, `UseAndNotes`) on normalized text (lower case, no diacritics):
+  - the portal's own fields win: Piętro/Poziom/Kondygnacja, Typ budynku, Typ nieruchomości;
+  - negation and "Klimatyzacja: Nie" are no; toilets in the common parts, on the corridor or outside the unit are no
+    toilet in the unit and say nothing about a drain;
+  - floor: a stated "Piętro: 2" wins, else the only storey mentioned, else the one tied to the unit ("lokal znajduje
+    się na…"), not the reception's or the building's ("4-piętrowy budynek");
+  - use: what the unit is or was, never a suggestion ("idealny na salon"), not the neighbourhood ("w okolicy sklepy"); a
+    salon, shop or surgery in the body counts only when it runs or ran there ("prosperujący", "dawny", "po sklepie").
+- **Quality:** 57 hand-labelled offers (`src/test/resources/facts/labelled-offers.json.gz`, checked by
+  `FactsExtractorTest`), one known miss in 600+ fields. A language model (LFM3 1.7B of redmi-llm) was tried first and
+  dropped: on the same offers it guessed and misread negation, shared toilets and suggestions (about 75 % right alone,
+  worse when judging its own quotes). It served once, offline, to find phrasings the rules missed: from its quotes in 767
+  offers, 7 rules were added, each with a labelled offer.
+- **Re-reading:** an offer is read again when its text changes or the rules do (`FactsExtractor.VERSION`, part of the
+  input hash): raise it with every rule change. Enabled on minipc (`groomlet.facts.enabled`); locally Status →
+  "Odczytaj teraz" (`POST /api/enrich`).
+- The filters on facts show only places whose facts are known.
 
 ## Joining the same place from several portals
 

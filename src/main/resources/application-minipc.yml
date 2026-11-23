@@ -2,9 +2,7 @@
 groomlet:
   schedule:
     enabled: true
-  llm:
+  facts:
     enabled: true
-    # The gateway's container on the same compose network, without the nginx hop
-    base-url: "http://redmi-llm-service:8080/v1"
   mongodb:
     database: groomlet

@@ -15,7 +15,7 @@ public record GroomletProperties(double areaMin,
                                  double areaMax,
                                  String userAgent,
                                  Crawl crawl,
-                                 Llm llm) {
+                                 Facts facts) {
 
     /**
      * @param minDelay               shortest pause between two requests to the same portal
@@ -38,28 +38,12 @@ public record GroomletProperties(double areaMin,
     }
 
     /**
-     * The language model that reads offers (redmi-llm: one small model on a phone, ~10 tokens/s, shared with other
-     * users). Offers are read one at a time with a pause between, so the model is never flooded.
+     * Facts read from offer texts by rules ({@code enrich.EnrichmentService}).
      *
-     * @param baseUrl        OpenAI-compatible base URL ending in /v1
-     * @param tick           how often the worker looks for unread offers
-     * @param batch          longest the worker reads offers in one go before yielding until the next tick
-     * @param pause          pause after each offer, leaving the model to other users
-     * @param maxInputChars  the offer text given to the model is cut to this
-     * @param maxAttempts    failed readings of one offer before it is left alone (until its text changes)
-     * @param retryAfter     wait after a failed reading
+     * @param enabled whether the job runs (per environment, like the crawl)
+     * @param tick    how often it reads offers that are new or changed
      */
-    @ConfigurationProperties("llm")
-    public record Llm(boolean enabled,
-                      String baseUrl,
-                      String model,
-                      Duration requestTimeout,
-                      Duration tick,
-                      Duration batch,
-                      Duration pause,
-                      int maxInputChars,
-                      int maxOutputTokens,
-                      int maxAttempts,
-                      Duration retryAfter) {
+    @ConfigurationProperties("facts")
+    public record Facts(boolean enabled, Duration tick) {
     }
 }

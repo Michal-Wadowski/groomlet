@@ -67,8 +67,7 @@ public final class Fixtures {
     public static GroomletProperties properties() {
         return new GroomletProperties(25, 60, "test-agent", new GroomletProperties.Crawl(Duration.ofHours(1), Duration.ZERO,
                 Duration.ZERO, Duration.ZERO, Duration.ofSeconds(5), 150, 2, Duration.ofDays(180), Duration.ofDays(60), 4),
-                new GroomletProperties.Llm(true, "http://llm/v1", "test-model", Duration.ofMinutes(1), Duration.ofMinutes(5),
-                        Duration.ofMinutes(20), Duration.ofSeconds(20), 4500, 320, 3, Duration.ofHours(6)));
+                new GroomletProperties.Facts(true, Duration.ofMinutes(5)));
     }
 
     /**

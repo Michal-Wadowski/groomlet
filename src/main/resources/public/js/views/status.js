@@ -39,7 +39,7 @@ export async function render(container, {refreshStatus}) {
                     }
                 }}, 'Przelicz grupowanie')),
             message),
-        llmCard(status, refreshStatus),
+        factsCard(status, refreshStatus),
         el('section', {class: 'card'},
             el('h2', {}, icon('pulse'), 'Portale'),
             el('div', {class: 'table-scroll'}, el('table', {class: 'table'},
@@ -48,25 +48,24 @@ export async function render(container, {refreshStatus}) {
                 el('tbody', {}, status.sources.map(source => row(source, status.running, start)))))));
 }
 
-function llmCard(status, refreshStatus) {
-    const llm = status.llm;
+function factsCard(status, refreshStatus) {
+    const facts = status.facts;
     const message = el('div');
     return el('section', {class: 'card'},
-        el('h2', {}, icon('pulse'), 'Odczyt opisów (AI)'),
-        el('p', {class: 'hint'}, `Lokalny model językowy (${llm.model}, redmi-llm) odczytuje z opisów piętro, przeznaczenie lokalu, media, witrynę, `
-            + 'wejście i uwagi ważne dla salonu groomerskiego. Po jednej ofercie, z przerwą między nimi (model jest wolny i współdzielony); '
-            + 'ten sam tekst z kilku portali jest czytany raz.'
-            + (llm.enabled ? '' : ' W tym środowisku automatyczny odczyt jest wyłączony.')),
+        el('h2', {}, icon('pulse'), 'Odczyt opisów'),
+        el('p', {class: 'hint'}, `Reguły (${facts.version}) odczytują z opisów piętro, przeznaczenie lokalu, media, witrynę, `
+            + 'wejście i uwagi ważne dla salonu groomerskiego. Oferta jest czytana ponownie, gdy zmieni się jej opis albo reguły.'
+            + (facts.enabled ? '' : ' W tym środowisku automatyczny odczyt jest wyłączony.')),
         el('dl', {class: 'details'},
-            el('dt', {}, 'Odczytane'), el('dd', {}, String(llm.done)),
-            el('dt', {}, 'Czeka'), el('dd', {}, llm.running ? `${llm.pending} (trwa odczyt)` : String(llm.pending)),
-            el('dt', {}, 'Nieudane'), el('dd', {}, String(llm.failed)),
-            el('dt', {}, 'Ostatni odczyt'), el('dd', {}, formatDateTime(llm.lastAt)),
-            llm.lastError ? [el('dt', {}, 'Ostatni błąd'), el('dd', {}, llm.lastError)] : null),
-        el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', disabled: llm.running || !llm.pending, onclick: async () => {
+            el('dt', {}, 'Odczytane'), el('dd', {}, String(facts.done)),
+            el('dt', {}, 'Czeka'), el('dd', {}, facts.running ? `${facts.pending} (trwa odczyt)` : String(facts.pending)),
+            el('dt', {}, 'Nieudane'), el('dd', {}, String(facts.failed)),
+            el('dt', {}, 'Ostatni odczyt'), el('dd', {}, formatDateTime(facts.lastAt)),
+            facts.lastError ? [el('dt', {}, 'Ostatni błąd'), el('dd', {}, facts.lastError)] : null),
+        el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', disabled: facts.running || !facts.pending, onclick: async () => {
             try {
                 await startEnrichment();
-                replaceChildren(message, el('p', {class: 'ok-box'}, 'Odczyt uruchomiony; jedna oferta to zwykle 20–60 s.'));
+                replaceChildren(message, el('p', {class: 'ok-box'}, 'Odczyt uruchomiony.'));
                 await refreshStatus();
             } catch (error) {
                 replaceChildren(message, errorBox(error));
