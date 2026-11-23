@@ -1,4 +1,4 @@
-import {regroup, startCrawl} from '../api.js';
+import {regroup, startCrawl, startEnrichment} from '../api.js';
 import {el, errorBox, replaceChildren} from '../dom.js';
 import {formatDateTime} from '../format.js';
 import {icon} from '../icons.js';
@@ -22,9 +22,10 @@ export async function render(container, {refreshStatus}) {
     replaceChildren(container,
         el('section', {class: 'card'},
             el('h2', {}, icon('refresh'), 'Wyszukiwanie'),
-            el('p', {class: 'hint'}, `Co godzinę (± 10 min) każdy portal jest przeszukiwany, kilka sekund między stronami. Strefa: ${status.zone} `
-                + '(granice z OpenStreetMap, 100 m tolerancji), a bez dokładnej pozycji — słowa: Służew, Ksawerów, Wałbrzyska, Wernyhory, Bacha, metro Służew/Wilanowska, '
-                + 'w tytule lub adresie także Puławska, Niepodległości, Wilanowska.'),
+            el('p', {class: 'hint'}, `Co godzinę (± 10 min) każdy portal jest przeszukiwany (Mokotów, Ursynów i cała Warszawa), kilka sekund `
+                + `między stronami. Zakres: ${status.zone}. Położenie: pinezka w granicach dzielnicy (100 m tolerancji), inaczej ulica, osiedle `
+                + 'lub dzielnica z tytułu i adresu, potem z opisu, potem dzielnica wyszukiwania portalu. Oferty z wyszukiwania całej Warszawy '
+                + 'bez wzmianki o Mokotowie lub Ursynowie trafiają do „Poza strefą”.'),
             details(status),
             el('div', {class: 'actions'},
                 el('button', {type: 'button', disabled: status.running, onclick: () => start()}, status.running ? 'Trwa…' : 'Szukaj teraz'),
@@ -38,12 +39,40 @@ export async function render(container, {refreshStatus}) {
                     }
                 }}, 'Przelicz grupowanie')),
             message),
+        llmCard(status, refreshStatus),
         el('section', {class: 'card'},
             el('h2', {}, icon('pulse'), 'Portale'),
             el('div', {class: 'table-scroll'}, el('table', {class: 'table'},
                 el('thead', {}, el('tr', {}, ['Portal', 'Ostatnio', 'Wynik', 'Ofert', 'W strefie', 'Nowe', 'Zakończone', 'Pominięte',
-                    'Zapytań', ''].map(heading => el('th', {}, heading)))),
+                    'Inna dzielnica', 'Zapytań', ''].map(heading => el('th', {}, heading)))),
                 el('tbody', {}, status.sources.map(source => row(source, status.running, start)))))));
+}
+
+function llmCard(status, refreshStatus) {
+    const llm = status.llm;
+    const message = el('div');
+    return el('section', {class: 'card'},
+        el('h2', {}, icon('pulse'), 'Odczyt opisów (AI)'),
+        el('p', {class: 'hint'}, `Lokalny model językowy (${llm.model}, redmi-llm) odczytuje z opisów piętro, przeznaczenie lokalu, media, witrynę, `
+            + 'wejście i uwagi ważne dla salonu groomerskiego. Po jednej ofercie, z przerwą między nimi (model jest wolny i współdzielony); '
+            + 'ten sam tekst z kilku portali jest czytany raz.'
+            + (llm.enabled ? '' : ' W tym środowisku automatyczny odczyt jest wyłączony.')),
+        el('dl', {class: 'details'},
+            el('dt', {}, 'Odczytane'), el('dd', {}, String(llm.done)),
+            el('dt', {}, 'Czeka'), el('dd', {}, llm.running ? `${llm.pending} (trwa odczyt)` : String(llm.pending)),
+            el('dt', {}, 'Nieudane'), el('dd', {}, String(llm.failed)),
+            el('dt', {}, 'Ostatni odczyt'), el('dd', {}, formatDateTime(llm.lastAt)),
+            llm.lastError ? [el('dt', {}, 'Ostatni błąd'), el('dd', {}, llm.lastError)] : null),
+        el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', disabled: llm.running || !llm.pending, onclick: async () => {
+            try {
+                await startEnrichment();
+                replaceChildren(message, el('p', {class: 'ok-box'}, 'Odczyt uruchomiony; jedna oferta to zwykle 20–60 s.'));
+                await refreshStatus();
+            } catch (error) {
+                replaceChildren(message, errorBox(error));
+            }
+        }}, 'Odczytaj teraz')),
+        message);
 }
 
 function details(status) {
@@ -64,6 +93,7 @@ function row(source, running, start) {
         el('td', {}, run?.added ?? ''),
         el('td', {}, run?.ended ?? ''),
         el('td', {}, run?.skipped ?? ''),
+        el('td', {title: 'Z wyszukiwania całej Warszawy, wynik pokazuje inną dzielnicę: strona oferty nie jest czytana'}, run?.elsewhere ?? ''),
         el('td', {}, run?.requests ?? ''),
         el('td', {}, el('button', {type: 'button', class: 'secondary', disabled: running, onclick: () => start(source.id)}, 'Tylko ten')));
 }

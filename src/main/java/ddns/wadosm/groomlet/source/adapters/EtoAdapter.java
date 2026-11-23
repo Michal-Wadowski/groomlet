@@ -7,6 +7,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import ddns.wadosm.groomlet.zone.SearchZone;
 import jakarta.inject.Singleton;
@@ -22,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * The city's electronic notice board (eto.um.warszawa.pl), category "najem": premises lists and tenders of every
- * district. Kept are the notices that name Mokotów or a street of the zone, except garages, parking places and
+ * district. Kept are the notices that name Mokotów, Ursynów or a street of Służew/Ksawerów, except garages, parking places and
  * renewals for the current tenant. ZGN Mokotów publishes its tenders here too, so its own page is not read.
  */
 @Singleton
@@ -32,7 +33,7 @@ public class EtoAdapter implements SourceAdapter {
     private static final String SEARCH = "https://eto.um.warszawa.pl/category/169/announcement";
     private static final Pattern ANNOUNCEMENT_ID = Pattern.compile("/announcement/(\\d+)");
     private static final Pattern PUBLICATION = Pattern.compile("Od\\s+(\\d{2}-\\d{2}-\\d{4})(?:\\s+Do\\s+(\\d{2}-\\d{2}-\\d{4}))?");
-    private static final String MOKOTOW = "mokotow";
+    private static final List<String> DISTRICTS = List.of("mokotow", "ursynow");
     private static final List<String> IRRELEVANT = List.of("garaz", "postoj", "komorek", "komorki", "boks", "dotychczas",
             "rozstrzygnieci", "zamknieci", "uniewaznieni", "wyniki");
 
@@ -53,7 +54,12 @@ public class EtoAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<SearchScope> scopes() {
+        return List.of(SearchScope.WARSAW);
+    }
+
+    @Override
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
         return searchPage(Pages.document(Pages.search(fetcher, SEARCH)));
     }
 
@@ -95,7 +101,7 @@ public class EtoAdapter implements SourceAdapter {
     }
 
     private boolean relevant(String normalizedTitle) {
-        boolean inZone = normalizedTitle.contains(MOKOTOW) || zone.keywordMatches(normalizedTitle, true).isPresent();
+        boolean inZone = DISTRICTS.stream().anyMatch(normalizedTitle::contains) || zone.keywordMatches(normalizedTitle, true).isPresent();
         return inZone && IRRELEVANT.stream().noneMatch(normalizedTitle::contains);
     }
 
@@ -113,7 +119,9 @@ public class EtoAdapter implements SourceAdapter {
         Document document = Pages.document(page);
         Element content = Optional.ofNullable(document.selectFirst(".announcement-content, .content-announcement, article"))
                 .orElse(document.selectFirst("main"));
-        String text = content == null ? "" : Texts.tidy(content.wholeText());
-        return new DetailResult.Found(listing.toBuilder().description(text).complete(true).build());
+        // Readability finds the notice's text on most pages; the selectors are the fallback for the ones it cannot read
+        String text = Texts.pageToMarkdown(page.finalUrl(), page.body())
+                .orElseGet(() -> content == null ? "" : Texts.htmlToMarkdown(content.html()));
+        return Pages.found(page, listing.toBuilder().description(text).complete(true).build());
     }
 }

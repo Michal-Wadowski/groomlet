@@ -11,6 +11,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import tools.jackson.databind.JsonNode;
@@ -26,7 +27,8 @@ import java.util.stream.StreamSupport;
 
 /**
  * olx.pl through the JSON its own search page loads ({@code /api/v1/offers}): category "biura i lokale - wynajem",
- * district Mokotów, area range, newest first. Every result already has the description, photos and position, and
+ * districts Mokotów and Ursynów, area range, newest first. No whole-city search: every OLX offer carries its district
+ * (checked on 2026-11-23, all 357 of Warsaw), so it would only add offers of other districts. Every result already has the description, photos and position, and
  * all results fit in one or two requests, so single offers are never read: OLX's CDN refuses its per-offer endpoint
  * ({@code /api/v1/offers/<id>}) with 403 to clients like this one.
  */
@@ -35,11 +37,12 @@ public class OlxAdapter implements SourceAdapter {
 
     static final String ID = "olx";
     private static final String API = "https://www.olx.pl/api/v1/offers";
-    private static final String SEARCH = API + "?offset=0&limit=50&category_id=127&region_id=2&city_id=17871&district_id=353"
+    private static final String SEARCH = API + "?offset=0&limit=50&category_id=127&region_id=2&city_id=17871&district_id=%d"
             + "&sort_by=created_at%%3Adesc&filter_float_m%%3Afrom=%d&filter_float_m%%3Ato=%d";
     private static final String PHOTO_SIZE = "1000x750";
     private static final String ACTIVE = "active";
     private static final int MAX_PAGES = 10;
+    private static final Map<SearchScope, Integer> DISTRICTS = Map.of(SearchScope.MOKOTOW, 353, SearchScope.URSYNOW, 373);
 
     private final GroomletProperties properties;
 
@@ -58,9 +61,15 @@ public class OlxAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<SearchScope> scopes() {
+        return List.of(SearchScope.MOKOTOW, SearchScope.URSYNOW);
+    }
+
+    @Override
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
         List<Listing> listings = new ArrayList<>();
-        Optional<String> url = Optional.of(SEARCH.formatted((int) Math.floor(properties.areaMin()), (int) Math.ceil(properties.areaMax())));
+        Optional<String> url = Optional.of(SEARCH.formatted(DISTRICTS.get(scope), (int) Math.floor(properties.areaMin()),
+                (int) Math.ceil(properties.areaMax())));
         for (int page = 0; page < MAX_PAGES && url.isPresent(); page++) {
             JsonNode response = Json.parse(Pages.search(fetcher, url.get()).body());
             JsonNode data = response.path("data");
@@ -98,7 +107,7 @@ public class OlxAdapter implements SourceAdapter {
                 .address(address)
                 .geo(geo)
                 .images(photos)
-                .description(Texts.htmlToText(item.path("description").asString("")))
+                .description(Texts.htmlToMarkdown(item.path("description").asString("")))
                 .postedAt(Json.text(item, "created_time").flatMap(Pages::instant).orElse(null))
                 .kind(OfferKind.OFFER)
                 .complete(true)

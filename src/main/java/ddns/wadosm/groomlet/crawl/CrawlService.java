@@ -4,6 +4,7 @@ import ddns.wadosm.groomlet.GroomletProperties;
 import ddns.wadosm.groomlet.group.GroupService;
 import ddns.wadosm.groomlet.http.FetcherFactory;
 import ddns.wadosm.groomlet.image.ImageFingerprints;
+import ddns.wadosm.groomlet.location.Location;
 import ddns.wadosm.groomlet.offer.Offer;
 import ddns.wadosm.groomlet.offer.OfferStore;
 import ddns.wadosm.groomlet.offer.StateStore;
@@ -14,8 +15,9 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.ParseException;
 import ddns.wadosm.groomlet.source.SourceAdapter;
-import ddns.wadosm.groomlet.zone.SearchZone;
-import ddns.wadosm.groomlet.zone.ZoneMatch;
+import ddns.wadosm.groomlet.source.SearchScope;
+import ddns.wadosm.groomlet.zone.Placement;
+import ddns.wadosm.groomlet.zone.ZoneClassifier;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 
@@ -63,7 +65,7 @@ public class CrawlService {
     private final OfferStore offers;
     private final StateStore state;
     private final GroupService groups;
-    private final SearchZone zone;
+    private final ZoneClassifier zone;
     private final ImageFingerprints fingerprints;
     private final FetcherFactory fetchers;
     private final GroomletProperties properties;
@@ -72,7 +74,7 @@ public class CrawlService {
     private final AtomicBoolean running = new AtomicBoolean();
     private final ExecutorService background = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("crawl").factory());
 
-    public CrawlService(List<SourceAdapter> adapters, OfferStore offers, StateStore state, GroupService groups, SearchZone zone,
+    public CrawlService(List<SourceAdapter> adapters, OfferStore offers, StateStore state, GroupService groups, ZoneClassifier zone,
                         ImageFingerprints fingerprints, FetcherFactory fetchers, GroomletProperties properties, Clock clock,
                         RandomGenerator random) {
         this.adapters = adapters;
@@ -163,9 +165,14 @@ public class CrawlService {
         Optional<Instant> previousSuccess = lastRun(adapter.id()).map(SourceRun::lastSuccessAt);
         SourceRun run;
         try {
-            // Pages of a search may overlap (promoted offers, re-sorting between pages)
-            List<Listing> listed = List.copyOf(adapter.search(fetcher).stream()
-                    .collect(Collectors.toMap(Listing::id, Function.identity(), (first, second) -> first, LinkedHashMap::new)).values());
+            // Pages of a search may overlap (promoted offers, re-sorting between pages), and the whole-Warsaw search repeats
+            // the district ones: an offer keeps the scope of the first search that found it
+            Map<String, Listing> found = new LinkedHashMap<>();
+            for (SearchScope scope : adapter.scopes()) {
+                adapter.search(fetcher, scope).forEach(listing -> found.putIfAbsent(listing.id(),
+                        listing.scope() == null ? listing.withScope(scope) : listing));
+            }
+            List<Listing> listed = List.copyOf(found.values());
             counters.listed = listed.size();
             Map<String, Offer> stored = offers.bySource(adapter.id()).stream().collect(Collectors.toMap(Offer::id, Function.identity()));
             for (Listing listing : listed) {
@@ -176,7 +183,7 @@ public class CrawlService {
                     .filter(offer -> offer.active() && !seen.contains(offer.id()))
                     .forEach(offer -> checkMissing(adapter, fetcher, offer, counters));
             run = new SourceRun(adapter.id(), started, clock.instant(), true, null, counters.listed, counters.added, counters.inZone,
-                    counters.ended, counters.skipped, fetcher.requests(), clock.instant());
+                    counters.ended, counters.skipped, fetcher.requests(), counters.elsewhere, clock.instant());
         } catch (FetchException | ParseException e) {
             log.warn("{}: {}", adapter.id(), e.getMessage());
             run = failed(adapter, started, e.getMessage(), counters, fetcher, previousSuccess);
@@ -191,7 +198,7 @@ public class CrawlService {
 
     private SourceRun failed(SourceAdapter adapter, Instant started, String error, Counters counters, Fetcher fetcher, Optional<Instant> lastSuccess) {
         return new SourceRun(adapter.id(), started, clock.instant(), false, error, counters.listed, counters.added, counters.inZone,
-                counters.ended, counters.skipped, fetcher.requests(), lastSuccess.orElse(null));
+                counters.ended, counters.skipped, fetcher.requests(), counters.elsewhere, lastSuccess.orElse(null));
     }
 
     private void process(SourceAdapter adapter, Fetcher fetcher, Listing listing, Optional<Offer> existing, Counters counters) {
@@ -204,6 +211,11 @@ public class CrawlService {
             return;
         }
         if (existing.isEmpty() && listing.area() != null && !inRange(listing.area())) {
+            return;
+        }
+        // Not stored, like out-of-range offers: the whole-Warsaw search lists hundreds of these every run
+        if (existing.isEmpty() && listing.scope() == SearchScope.WARSAW && zone.clearlyElsewhere(listing)) {
+            counters.elsewhere++;
             return;
         }
         Listing full = listing;
@@ -228,7 +240,8 @@ public class CrawlService {
                 });
                 return;
             }
-            full = ((DetailResult.Found) result).listing();
+            Listing detailed = ((DetailResult.Found) result).listing();
+            full = detailed.scope() == null ? detailed.withScope(listing.scope()) : detailed;
         } else if (existing.isPresent() && !listing.complete()) {
             full = refreshed(existing.get().listing(), listing);
         }
@@ -248,6 +261,7 @@ public class CrawlService {
      */
     private static Listing refreshed(Listing stored, Listing listed) {
         return stored.toBuilder()
+                .scope(stored.scope() != null ? stored.scope() : listed.scope())
                 .price(listed.price() != null ? listed.price() : stored.price())
                 .area(stored.area() != null ? stored.area() : listed.area())
                 .active(true)
@@ -256,8 +270,8 @@ public class CrawlService {
 
     private void save(Listing listing, Optional<Offer> existing, Instant now, Counters counters) {
         boolean areaInRange = listing.kindOrDefault() == OfferKind.NOTICE || listing.area() != null && inRange(listing.area());
-        ZoneMatch match = areaInRange ? zone.evaluate(listing) : new ZoneMatch(false, listing.area() == null ? NO_AREA
-                : OUT_OF_RANGE.formatted(listing.area()));
+        Placement match = areaInRange ? zone.evaluate(listing) : new Placement(false, listing.area() == null ? NO_AREA
+                : OUT_OF_RANGE.formatted(listing.area()), false, Location.UNKNOWN);
         List<Long> hashes = existing.filter(offer -> offer.listing().imageList().equals(listing.imageList()) && !offer.hashes().isEmpty())
                 .map(Offer::hashes)
                 .orElseGet(() -> match.inZone() ? fingerprints.of(listing.imageList()) : List.of());
@@ -271,6 +285,8 @@ public class CrawlService {
                 .areaInRange(areaInRange)
                 .inZone(match.inZone())
                 .zoneReason(match.reason())
+                .core(match.core())
+                .location(match.location())
                 .imageHashes(hashes)
                 .build();
         offers.save(offer);
@@ -287,7 +303,9 @@ public class CrawlService {
 
     private void checkMissing(SourceAdapter adapter, Fetcher fetcher, Offer offer, Counters counters) {
         int missed = offer.missedRuns() + 1;
-        if (adapter.searchListsEverything() && missed >= properties.crawl().missedRunsBeforeCheck()) {
+        // Out of the range: not worth a request; the whole-Warsaw results are read only a few pages deep anyway
+        boolean notWorthChecking = adapter.searchListsEverything() || !offer.inZone() || !offer.areaInRange();
+        if (notWorthChecking && missed >= properties.crawl().missedRunsBeforeCheck()) {
             offers.save(offer.deactivated(NOT_LISTED, clock.instant()).withMissedRuns(missed));
             counters.ended++;
             return;
@@ -357,5 +375,6 @@ public class CrawlService {
         int ended;
         int skipped;
         int details;
+        int elsewhere;
     }
 }

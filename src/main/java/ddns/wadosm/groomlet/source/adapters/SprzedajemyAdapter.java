@@ -7,6 +7,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -28,7 +29,9 @@ public class SprzedajemyAdapter implements SourceAdapter {
 
     static final String ID = "sprzedajemy";
     private static final String BASE = "https://sprzedajemy.pl";
-    private static final String SEARCH = BASE + "/warszawa/mokotow/nieruchomosci/lokale-uzytkowe/wynajem";
+    private static final String SEARCH = BASE + "/warszawa%s/nieruchomosci/lokale-uzytkowe/wynajem";
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "/mokotow", SearchScope.URSYNOW, "/ursynow",
+            SearchScope.WARSAW, "");
     private static final String OFFSET = "?offset=";
     private static final int PAGE_SIZE = 30;
     private static final Pattern OFFER_ID = Pattern.compile("nr(\\d+)");
@@ -47,10 +50,11 @@ public class SprzedajemyAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
+        String search = SEARCH.formatted(DISTRICTS.get(scope));
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 0; page < MAX_PAGES; page++) {
-            Document document = Pages.document(Pages.search(fetcher, page == 0 ? SEARCH : SEARCH + OFFSET + page * PAGE_SIZE));
+            Document document = Pages.document(Pages.search(fetcher, page == 0 ? search : search + OFFSET + page * PAGE_SIZE));
             int before = listings.size();
             searchPage(document).forEach(listing -> listings.putIfAbsent(listing.externalId(), listing));
             if (listings.size() == before || document.selectFirst("a[href*=offset=" + (page + 1) * PAGE_SIZE + "]") == null) {
@@ -114,8 +118,8 @@ public class SprzedajemyAdapter implements SourceAdapter {
                         : element.hasAttr("src") ? element.attr("abs:src") : element.attr("abs:href"))
                 .filter(url -> url.contains(LARGE_THUMB))
                 .distinct().toList();
-        return new DetailResult.Found(listing.toBuilder()
-                .description(Texts.tidy(description.wholeText()))
+        return Pages.found(page, listing.toBuilder()
+                .description(Texts.htmlToMarkdown(description.html()))
                 .images(images.isEmpty() ? listing.images() : images)
                 .complete(true)
                 .build());

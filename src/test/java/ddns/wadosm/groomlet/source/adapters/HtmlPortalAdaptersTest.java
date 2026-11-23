@@ -3,6 +3,7 @@ package ddns.wadosm.groomlet.source.adapters;
 import ddns.wadosm.groomlet.Fixtures;
 import ddns.wadosm.groomlet.source.DetailResult;
 import ddns.wadosm.groomlet.source.Listing;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import ddns.wadosm.groomlet.zone.SearchZone;
@@ -75,7 +76,7 @@ class HtmlPortalAdaptersTest {
     @Test
     void lentoDropsPromotedAdsFromElsewhere() {
         LentoAdapter adapter = new LentoAdapter();
-        List<Listing> listings = adapter.searchPage(Pages.document(Fixtures.page("lento-list.html", "https://warszawa.lento.pl/x")));
+        List<Listing> listings = adapter.searchPage(Pages.document(Fixtures.page("lento-list.html", "https://warszawa.lento.pl/x")), SearchScope.MOKOTOW);
         Listing walbrzyska = listings.stream().filter(listing -> listing.externalId().equals("16326343")).findFirst().orElseThrow();
 
         Listing listing = detail(adapter, walbrzyska, "lento-detail.html");

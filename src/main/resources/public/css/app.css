@@ -343,3 +343,19 @@ body:has(.popup[open]) { overflow: hidden; }
     .details dt { padding-top: 0.6rem; }
     .details dt:first-child { padding-top: 0; }
 }
+
+/* Location and facts read by the language model */
+.check { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); font-size: 0.9rem; cursor: pointer; }
+.offer-location { color: var(--soft); font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.badge.core { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+.offer-facts { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
+.offer-facts.pending { color: var(--muted); font-size: 0.75rem; font-style: italic; }
+.fact { font-size: 0.72rem; border-radius: 0.3rem; padding: 0.05rem 0.4rem; background: var(--surface-soft); color: var(--soft); }
+.fact.yes { color: #166534; background: rgba(22, 163, 74, 0.12); }
+.fact.no { color: #991b1b; background: rgba(220, 38, 38, 0.1); }
+.facts-card { margin: 0.8rem 0; padding: 0.7rem 0.9rem; border-radius: 0.6rem; background: var(--surface-soft); }
+.facts-card h3 { margin: 0 0 0.4rem; font-size: 0.95rem; }
+.facts-card .notes { margin: 0.4rem 0 0; color: var(--soft); font-size: 0.9rem; }
+.source-panel .description p { margin: 0 0 0.7rem; }
+.source-panel .description ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+.source-panel .description.markdown { white-space: normal; }

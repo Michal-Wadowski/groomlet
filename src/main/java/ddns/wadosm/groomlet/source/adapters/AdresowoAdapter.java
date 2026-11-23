@@ -10,6 +10,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -32,7 +33,10 @@ public class AdresowoAdapter implements SourceAdapter {
 
     static final String ID = "adresowo";
     private static final String BASE = "https://adresowo.pl";
-    private static final String SEARCH = BASE + "/nieruchomosci-komercyjne-wynajem/warszawa/mokotow-u/";
+    private static final String SEARCH = BASE + "/nieruchomosci-komercyjne-wynajem/warszawa/";
+    /** Adresowo's own district slugs; the page suffix goes after them ("mokotow-u/_l2"). */
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "mokotow-u/", SearchScope.URSYNOW, "ursynow-Q/",
+            SearchScope.WARSAW, "");
     private static final String PAGE_SUFFIX = "_l";
     private static final int MAX_PAGES = 8;
 
@@ -47,10 +51,11 @@ public class AdresowoAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
+        String search = SEARCH + DISTRICTS.get(scope);
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
-            Document document = Pages.document(Pages.search(fetcher, page == 1 ? SEARCH : SEARCH + PAGE_SUFFIX + page));
+            Document document = Pages.document(Pages.search(fetcher, page == 1 ? search : search + PAGE_SUFFIX + page));
             int before = listings.size();
             searchPage(document).forEach(listing -> listings.putIfAbsent(listing.externalId(), listing));
             if (listings.size() == before || document.selectFirst("a[href$=" + PAGE_SUFFIX + (page + 1) + "]") == null) {
@@ -95,7 +100,7 @@ public class AdresowoAdapter implements SourceAdapter {
         if (gone.isPresent()) {
             return gone.get();
         }
-        return new DetailResult.Found(completed(listing, Pages.document(page)));
+        return Pages.found(page, completed(listing, Pages.document(page)));
     }
 
     Listing completed(Listing listing, Document document) {
@@ -109,7 +114,7 @@ public class AdresowoAdapter implements SourceAdapter {
                 .filter(src -> !src.isBlank()).distinct().toList();
         return listing.toBuilder()
                 .title(place.flatMap(node -> Json.text(node, "name")).orElse(listing.title()))
-                .description(description != null ? Texts.tidy(description.wholeText())
+                .description(description != null ? Texts.htmlToMarkdown(description.html())
                         : place.flatMap(node -> Json.text(node, "description")).orElse(null))
                 .address(place.flatMap(node -> Json.text(node, "address", "streetAddress")).orElse(listing.address()))
                 .geo(geo)

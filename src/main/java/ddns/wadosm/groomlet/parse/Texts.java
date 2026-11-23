@@ -1,10 +1,11 @@
 package ddns.wadosm.groomlet.parse;
 
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.nodes.Node;
-import org.jsoup.nodes.TextNode;
+import com.vladsch.flexmark.html2md.converter.FlexmarkHtmlConverter;
+import com.vladsch.flexmark.html2md.converter.LinkConversion;
+import com.vladsch.flexmark.util.data.MutableDataSet;
+import lombok.extern.slf4j.Slf4j;
+import net.dankito.readability4j.Article;
+import net.dankito.readability4j.extended.Readability4JExtended;
 
 import java.text.Normalizer;
 import java.util.Locale;
@@ -12,13 +13,32 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 public final class Texts {
 
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d\\s\\u00a0]*(?:[.,]\\d+)?");
     private static final Pattern DIACRITIC_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern BLANK_LINES = Pattern.compile("\\n{3,}");
     private static final Pattern SPACES = Pattern.compile("[ \\t\\u00a0]+");
+    private static final Pattern TRAILING_SPACES = Pattern.compile("[ \\t]+$", Pattern.MULTILINE);
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]+");
+    private static final FlexmarkHtmlConverter HTML_TO_MARKDOWN = FlexmarkHtmlConverter.builder(new MutableDataSet()
+            .set(FlexmarkHtmlConverter.EXTRACT_AUTO_LINKS, false)
+            .set(FlexmarkHtmlConverter.EXT_INLINE_LINK, LinkConversion.TEXT)
+            .set(FlexmarkHtmlConverter.EXT_INLINE_IMAGE, LinkConversion.NONE)
+            .set(FlexmarkHtmlConverter.BR_AS_PARA_BREAKS, false)
+            // Descriptions are read, not rendered by a strict Markdown parser: "2. piętro" stays as written
+            .set(FlexmarkHtmlConverter.SKIP_CHAR_ESCAPE, true)
+            // Dashes and quotes stay as the portal wrote them (not "--", "``")
+            .set(FlexmarkHtmlConverter.TYPOGRAPHIC_QUOTES, false)
+            .set(FlexmarkHtmlConverter.TYPOGRAPHIC_SMARTS, false)
+            .set(FlexmarkHtmlConverter.SKIP_HEADING_1, false)
+            .set(FlexmarkHtmlConverter.SETEXT_HEADINGS, false)
+            .set(FlexmarkHtmlConverter.BR_AS_EXTRA_BLANK_LINES, false)
+            .set(FlexmarkHtmlConverter.WRAP_AUTO_LINKS, false)
+            .set(FlexmarkHtmlConverter.OUTPUT_UNKNOWN_TAGS, false)
+            .set(FlexmarkHtmlConverter.RENDER_COMMENTS, false)
+            .toImmutable()).build();
 
     private Texts() {
     }
@@ -52,16 +72,34 @@ public final class Texts {
     }
 
     /**
-     * Plain text of an HTML fragment, keeping paragraphs and line breaks.
+     * Markdown of an HTML fragment (a portal's description): paragraphs, line breaks, lists and emphasis kept, links
+     * and images reduced to their text, everything else to plain text. The form stored as a listing's description,
+     * shown by the app and given to the language model.
      */
-    public static String htmlToText(String html) {
+    public static String htmlToMarkdown(String html) {
         if (html == null || html.isBlank()) {
             return "";
         }
-        Document document = Jsoup.parseBodyFragment(html);
-        StringBuilder text = new StringBuilder();
-        appendText(document.body(), text);
-        return tidy(text.toString());
+        String markdown = HTML_TO_MARKDOWN.convert(html).replace("\u00a0", " ").replace("\r", "");
+        return BLANK_LINES.matcher(TRAILING_SPACES.matcher(markdown).replaceAll("")).replaceAll("\n\n").strip();
+    }
+
+    /**
+     * The main content of a whole HTML page (Mozilla's Readability, via Readability4J) as Markdown: the article without
+     * navigation, scripts, footers and similar. Empty when Readability finds no content or fails on the page (it does on
+     * some layouts), so callers fall back to their own extraction.
+     */
+    public static Optional<String> pageToMarkdown(String url, String html) {
+        if (isBlank(html)) {
+            return Optional.empty();
+        }
+        try {
+            Article article = new Readability4JExtended(url, html).parse();
+            return Optional.ofNullable(article.getContent()).map(Texts::htmlToMarkdown).filter(text -> !text.isBlank());
+        } catch (RuntimeException e) {
+            log.debug("Readability failed on {}: {}", url, e.toString());
+            return Optional.empty();
+        }
     }
 
     public static String tidy(String text) {
@@ -72,22 +110,5 @@ public final class Texts {
 
     public static boolean isBlank(String text) {
         return text == null || text.isBlank();
-    }
-
-    private static void appendText(Node node, StringBuilder text) {
-        for (Node child : node.childNodes()) {
-            if (child instanceof TextNode textNode) {
-                text.append(textNode.text());
-            } else if (child instanceof Element element) {
-                boolean block = element.isBlock() || element.nameIs("br");
-                if (block) {
-                    text.append('\n');
-                }
-                appendText(element, text);
-                if (element.nameIs("p") || element.nameIs("div") || element.nameIs("li")) {
-                    text.append('\n');
-                }
-            }
-        }
     }
 }

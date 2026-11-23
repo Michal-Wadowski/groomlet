@@ -12,7 +12,7 @@ import ddns.wadosm.groomlet.source.Fetcher;
 import ddns.wadosm.groomlet.source.Geo;
 import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.SourceAdapter;
-import ddns.wadosm.groomlet.zone.SearchZone;
+import ddns.wadosm.groomlet.source.SearchScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -53,13 +53,40 @@ class CrawlServiceTest {
     void setUp() {
         when(fetchers.create()).thenReturn(new Fixtures.FakeFetcher());
         when(fingerprints.of(anyList())).thenReturn(List.of(42L));
-        crawl = new CrawlService(List.of(adapter), offers, state, new GroupService(offers, groups, clock), Fixtures.zone(), fingerprints,
+        crawl = new CrawlService(List.of(adapter), offers, state, new GroupService(offers, groups, clock), Fixtures.classifier(), fingerprints,
                 fetchers, Fixtures.properties(), clock, RandomGenerator.of("L64X128MixRandom"));
     }
 
     private static Listing listed(String id, Double area) {
         return Listing.builder().source(FakeAdapter.ID).externalId(id).url("https://fake/" + id).title("Lokal " + id).price(4000.0)
                 .area(area).images(List.of("https://img/" + id)).active(true).build();
+    }
+
+    @Test
+    void wholeWarsawSearchKeepsOnlyOffersThatSayMokotowOrUrsynow() {
+        Listing inBothSearches = listed("1", 40.0);
+        adapter.results.add(inBothSearches);
+        adapter.details.put("1", inBothSearches.withGeo(SLUZEW).withComplete(true));
+        adapter.warsawResults.add(inBothSearches);
+        adapter.warsawResults.add(listed("2", 40.0).withAddress("Warszawa, Wola"));
+        adapter.warsawResults.add(listed("3", 40.0).withAddress("Warszawa"));
+        adapter.details.put("3", listed("3", 40.0).withAddress("Warszawa").withDescription("Lokal na Ursynowie, blisko metra.")
+                .withComplete(true));
+        adapter.warsawResults.add(listed("4", 40.0).withAddress("Warszawa"));
+        adapter.details.put("4", listed("4", 40.0).withAddress("Warszawa").withDescription("Lokal w centrum.").withComplete(true));
+
+        SourceRun run = crawl.crawlSource(adapter);
+
+        assertThat(run.elsewhere()).isEqualTo(1);
+        assertThat(adapter.detailCalls).containsExactlyInAnyOrder("1", "3", "4");
+        assertThat(offers.find("fake:1").orElseThrow().listing().scope()).isEqualTo(SearchScope.MOKOTOW);
+        assertThat(offers.find("fake:2")).isEmpty();
+        assertThat(offers.find("fake:3").orElseThrow()).satisfies(offer -> {
+            assertThat(offer.inZone()).isTrue();
+            assertThat(offer.location().district()).isEqualTo("Ursynów");
+            assertThat(offer.listing().scope()).isEqualTo(SearchScope.WARSAW);
+        });
+        assertThat(offers.find("fake:4").orElseThrow().inZone()).isFalse();
     }
 
     @Test
@@ -198,6 +225,7 @@ class CrawlServiceTest {
         final List<Listing> results = new ArrayList<>();
         final Map<String, Listing> details = new HashMap<>();
         final List<String> detailCalls = new ArrayList<>();
+        final List<Listing> warsawResults = new ArrayList<>();
         boolean failSearch;
         boolean complete;
 
@@ -217,11 +245,16 @@ class CrawlServiceTest {
         }
 
         @Override
-        public List<Listing> search(Fetcher fetcher) {
+        public List<SearchScope> scopes() {
+            return List.of(SearchScope.MOKOTOW, SearchScope.WARSAW);
+        }
+
+        @Override
+        public List<Listing> search(Fetcher fetcher, SearchScope scope) {
             if (failSearch) {
                 throw new FetchException("HTTP 503 for https://fake/search");
             }
-            return List.copyOf(results);
+            return scope == SearchScope.WARSAW ? List.copyOf(warsawResults) : List.copyOf(results);
         }
 
         @Override

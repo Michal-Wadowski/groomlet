@@ -11,6 +11,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import org.jsoup.nodes.Document;
 import tools.jackson.core.JacksonException;
@@ -40,6 +41,8 @@ public class NuxtPortalAdapter implements SourceAdapter {
     private static final String PROPERTY_DETAILS = "property-details-";
     private static final String ADDED = "Data dodania";
     private static final int MAX_PAGES = 6;
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "/mokotow", SearchScope.URSYNOW, "/ursynow",
+            SearchScope.WARSAW, "");
     private static final String PAGE = "&page=";
 
     private final String id;
@@ -50,7 +53,8 @@ public class NuxtPortalAdapter implements SourceAdapter {
     private final double areaMax;
 
     /**
-     * @param searchTemplate search URL with placeholders: minimal area, maximal area
+     * @param searchTemplate search URL with placeholders: district path ("/mokotow", "" for the whole city), minimal area,
+     *                       maximal area
      */
     public NuxtPortalAdapter(String id, String label, String base, String searchTemplate, double areaMin, double areaMax) {
         this.id = id;
@@ -72,11 +76,11 @@ public class NuxtPortalAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
             // Both portals answer 404 to an explicit "page=1"
-            String url = searchTemplate.formatted((int) Math.floor(areaMin), (int) Math.ceil(areaMax)) + (page == 1 ? "" : PAGE + page);
+            String url = searchTemplate.formatted(DISTRICTS.get(scope), (int) Math.floor(areaMin), (int) Math.ceil(areaMax)) + (page == 1 ? "" : PAGE + page);
             // A page past the last one is a 404
             Page result = page == 1 ? Pages.search(fetcher, url) : fetcher.get(url);
             if (result.gone()) {
@@ -132,7 +136,7 @@ public class NuxtPortalAdapter implements SourceAdapter {
         if (archived(property.get())) {
             return new DetailResult.Gone("ogłoszenie w archiwum");
         }
-        return new DetailResult.Found(completed(listing, property.get()));
+        return Pages.found(page, completed(listing, property.get()));
     }
 
     Optional<JsonNode> propertyData(Document document) {
@@ -163,7 +167,7 @@ public class NuxtPortalAdapter implements SourceAdapter {
                 .collect(Collectors.joining(", "));
         return listing.toBuilder()
                 .title(Json.text(property, "title").orElse(listing.title()))
-                .description(Texts.htmlToText(property.path("description").asString("")))
+                .description(Texts.htmlToMarkdown(property.path("description").asString("")))
                 .price(Json.number(property, "price", "amount").orElse(listing.price()))
                 .area(Json.number(property, "area").orElse(listing.area()))
                 .address(address.isBlank() ? listing.address() : address)

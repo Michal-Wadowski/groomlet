@@ -3,6 +3,8 @@ package ddns.wadosm.groomlet.offer;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.ReplaceOptions;
+import ddns.wadosm.groomlet.enrich.Enrichment;
+import ddns.wadosm.groomlet.enrich.EnrichmentStore;
 import jakarta.inject.Singleton;
 import org.bson.Document;
 
@@ -88,6 +90,48 @@ final class MongoStores {
         @Override
         public void delete(String id) {
             collection.deleteOne(Filters.eq(ID, id));
+        }
+    }
+
+    @Singleton
+    static class MongoEnrichmentStore implements EnrichmentStore {
+
+        private static final String STATUS = "status";
+
+        private final MongoCollection<Document> collection;
+        private final JsonCodec codec;
+
+        MongoEnrichmentStore(GroomletDatabase database, JsonCodec codec) {
+            this.collection = database.collection(GroomletDatabase.ENRICHMENTS);
+            this.codec = codec;
+        }
+
+        @Override
+        public List<Enrichment> all() {
+            return collection.find().map(document -> codec.read(document, Enrichment.class)).into(new ArrayList<>());
+        }
+
+        @Override
+        public Optional<Enrichment> find(String offerId) {
+            return Optional.ofNullable(collection.find(Filters.eq(ID, offerId)).first()).map(document -> codec.read(document, Enrichment.class));
+        }
+
+        @Override
+        public Optional<Enrichment> doneWithHash(String inputHash) {
+            return Optional.ofNullable(collection.find(Filters.and(Filters.eq(GroomletDatabase.INPUT_HASH_FIELD, inputHash),
+                    Filters.eq(STATUS, Enrichment.Status.DONE.name()))).first()).map(document -> codec.read(document, Enrichment.class));
+        }
+
+        @Override
+        public void save(Enrichment enrichment) {
+            collection.replaceOne(Filters.eq(ID, enrichment.offerId()), codec.document(enrichment.offerId(), enrichment), UPSERT);
+        }
+
+        @Override
+        public void delete(Collection<String> offerIds) {
+            if (!offerIds.isEmpty()) {
+                collection.deleteMany(Filters.in(ID, offerIds));
+            }
         }
     }
 

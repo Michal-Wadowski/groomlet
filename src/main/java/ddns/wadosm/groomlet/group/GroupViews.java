@@ -1,6 +1,10 @@
 package ddns.wadosm.groomlet.group;
 
+import ddns.wadosm.groomlet.enrich.Enrichment;
+import ddns.wadosm.groomlet.enrich.EnrichmentStore;
+import ddns.wadosm.groomlet.enrich.OfferFacts;
 import ddns.wadosm.groomlet.image.DifferenceHash;
+import ddns.wadosm.groomlet.location.Location;
 import ddns.wadosm.groomlet.offer.Offer;
 import ddns.wadosm.groomlet.offer.OfferGroup;
 import ddns.wadosm.groomlet.parse.Texts;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -41,11 +46,13 @@ public class GroupViews {
     private static final double ROUND_TO_TENTHS = 10.0;
 
     private final GroupService groups;
+    private final EnrichmentStore enrichments;
     private final Map<String, String> labels;
     private final Clock clock;
 
-    public GroupViews(GroupService groups, List<SourceAdapter> adapters, Clock clock) {
+    public GroupViews(GroupService groups, EnrichmentStore enrichments, List<SourceAdapter> adapters, Clock clock) {
         this.groups = groups;
+        this.enrichments = enrichments;
         this.labels = adapters.stream().collect(Collectors.toMap(SourceAdapter::id, SourceAdapter::label));
         this.clock = clock;
     }
@@ -74,7 +81,11 @@ public class GroupViews {
                           boolean inZone,
                           @Nullable String zoneReason,
                           OfferKind kind,
-                          @Nullable Instant expiresAt) {
+                          @Nullable Instant expiresAt,
+                          boolean core,
+                          @Nullable Location location,
+                          @Nullable OfferFacts facts,
+                          boolean factsPending) {
     }
 
     @Serdeable
@@ -95,7 +106,10 @@ public class GroupViews {
                             Instant lastSeenAt,
                             boolean active,
                             @Nullable String inactiveReason,
-                            @Nullable String zoneReason) {
+                            @Nullable String zoneReason,
+                            @Nullable Location location,
+                            @Nullable OfferFacts facts,
+                            @Nullable String factsError) {
     }
 
     @Serdeable
@@ -104,6 +118,7 @@ public class GroupViews {
 
     public List<Summary> list(GroupFilter filter) {
         GroupService.Snapshot snapshot = groups.snapshot();
+        Map<String, Enrichment> read = enrichmentsByOffer();
         List<String> words = Arrays.stream(Texts.normalize(filter.query()).split(" ")).filter(word -> !word.isEmpty()).toList();
         return snapshot.groups().stream()
                 .map(group -> new Entry(group, snapshot.members(group)))
@@ -111,20 +126,24 @@ public class GroupViews {
                 .filter(entry -> matchesView(entry, filter.view()))
                 .filter(entry -> filter.source() == null || entry.members().stream().anyMatch(offer -> offer.source().equals(filter.source())))
                 .filter(entry -> words.isEmpty() || matchesWords(entry.members(), words))
-                .map(entry -> summary(entry.group(), entry.members()))
+                .map(entry -> summary(entry.group(), entry.members(), read))
                 .filter(summary -> within(summary.area(), filter.areaMin(), filter.areaMax()))
                 .filter(summary -> within(summary.price(), filter.priceMin(), filter.priceMax()))
+                .filter(summary -> matchesPlace(summary, filter))
+                .filter(summary -> matchesFacts(summary.facts(), filter))
                 .sorted(comparator(filter.sort()))
                 .toList();
     }
 
     public Optional<Detail> detail(String groupId) {
         GroupService.Snapshot snapshot = groups.snapshot();
+        Map<String, Enrichment> read = enrichmentsByOffer();
         return snapshot.groups().stream().filter(group -> group.id().equals(groupId)).findFirst().map(group -> {
             List<Offer> members = ordered(snapshot.members(group));
             Geo geo = members.stream().map(offer -> offer.listing().geo()).filter(Objects::nonNull)
                     .max(Comparator.comparing(Geo::precise)).orElse(null);
-            return new Detail(summary(group, members), pooledImages(members, DETAIL_IMAGES), members.stream().map(this::offerView).toList(), geo);
+            return new Detail(summary(group, members, read), pooledImages(members, DETAIL_IMAGES),
+                    members.stream().map(offer -> offerView(offer, read.get(offer.id()))).toList(), geo);
         });
     }
 
@@ -139,6 +158,23 @@ public class GroupViews {
             case OUTSIDE -> active && !inZone && !group.dismissed();
             case ENDED -> !active && !group.dismissed();
         };
+    }
+
+    private static boolean matchesPlace(Summary summary, GroupFilter filter) {
+        Optional<Location> location = Optional.ofNullable(summary.location());
+        return (!filter.coreOnly() || summary.core())
+                && (filter.district() == null || location.map(Location::districts).orElse(List.of()).contains(filter.district()))
+                && (filter.quarter() == null || location.map(Location::quarter).filter(filter.quarter()::equals).isPresent());
+    }
+
+    private static boolean matchesFacts(@Nullable OfferFacts facts, GroupFilter filter) {
+        if (filter.maxFloor() == null && filter.use() == null && filter.features().isEmpty()) {
+            return true;
+        }
+        return facts != null
+                && (filter.maxFloor() == null || facts.floor() != null && facts.floor().level() <= filter.maxFloor())
+                && (filter.use() == null || filter.use() == facts.use())
+                && filter.features().stream().allMatch(feature -> feature.presentIn(facts));
     }
 
     private static boolean matchesWords(List<Offer> members, List<String> words) {
@@ -165,7 +201,7 @@ public class GroupViews {
         };
     }
 
-    Summary summary(OfferGroup group, List<Offer> members) {
+    Summary summary(OfferGroup group, List<Offer> members, Map<String, Enrichment> read) {
         List<Offer> ordered = ordered(members);
         Offer representative = ordered.getFirst();
         Listing listing = representative.listing();
@@ -197,7 +233,28 @@ public class GroupViews {
                 members.stream().anyMatch(Offer::inZone),
                 ordered.stream().filter(Offer::inZone).map(Offer::zoneReason).findFirst().orElse(representative.zoneReason()),
                 listing.kindOrDefault(),
-                listing.expiresAt());
+                listing.expiresAt(),
+                members.stream().anyMatch(Offer::core),
+                bestLocation(ordered),
+                OfferFacts.merge(ordered.stream().map(offer -> read.get(offer.id())).filter(Objects::nonNull).filter(Enrichment::done)
+                        .map(Enrichment::facts).filter(Objects::nonNull).toList()).orElse(null),
+                ordered.stream().filter(offer -> offer.active() && offer.inZone())
+                        .anyMatch(offer -> !Optional.ofNullable(read.get(offer.id())).map(Enrichment::done).orElse(false)));
+    }
+
+    /**
+     * The most precise location among the offers in the range: a pin before a street in the heading, before the
+     * description, before the portal's district search.
+     */
+    private static Location bestLocation(List<Offer> ordered) {
+        return ordered.stream().filter(offer -> offer.location() != null)
+                .min(Comparator.comparing((Offer offer) -> !offer.inZone()).thenComparing(offer -> offer.location().basis())
+                        .thenComparing(offer -> offer.location().quarter() == null))
+                .map(Offer::location).orElse(null);
+    }
+
+    private Map<String, Enrichment> enrichmentsByOffer() {
+        return enrichments.all().stream().collect(Collectors.toMap(Enrichment::offerId, Function.identity()));
     }
 
     /**
@@ -230,12 +287,13 @@ public class GroupViews {
         return images.stream().limit(limit).toList();
     }
 
-    private OfferView offerView(Offer offer) {
+    private OfferView offerView(Offer offer, @Nullable Enrichment enrichment) {
         Listing listing = offer.listing();
         return new OfferView(offer.id(), offer.source(), labels.getOrDefault(offer.source(), offer.source()), listing.url(), listing.title(),
                 listing.price(), listing.area(), listing.address(), listing.description(), listing.imageList(), listing.attributes(),
                 listing.geo(), listing.postedAt(), offer.firstSeenAt(), offer.lastSeenAt(), offer.active(), offer.inactiveReason(),
-                offer.zoneReason());
+                offer.zoneReason(), offer.location(), enrichment == null ? null : enrichment.facts(),
+                enrichment == null || enrichment.done() ? null : enrichment.error());
     }
 
     private record Entry(OfferGroup group, List<Offer> members) {

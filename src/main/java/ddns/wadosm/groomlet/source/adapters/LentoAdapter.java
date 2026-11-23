@@ -10,6 +10,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -27,16 +28,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * lento.pl, HTML. The Mokotów list has no area filter and mixes in promoted ads from all over Poland, which are
+ * lento.pl, HTML. The district lists have no area filter and mixes in promoted ads from all over Poland, which are
  * dropped by their location. The pin on the offer map is the district, not the address, so it is not precise.
  */
 @Singleton
 public class LentoAdapter implements SourceAdapter {
 
     static final String ID = "lento";
-    private static final String SEARCH = "https://warszawa.lento.pl/nieruchomosci/biura-i-lokale/do-wynajecia.html?d=mokotow";
-    private static final String PAGE = "&page=";
-    private static final String MOKOTOW = "mokotow";
+    private static final String SEARCH = "https://warszawa.lento.pl/nieruchomosci/biura-i-lokale/do-wynajecia.html";
+    private static final String PAGE = "page=";
+    private static final String WARSAW = "warszawa";
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "mokotow", SearchScope.URSYNOW, "ursynow");
     private static final String AREA_UNIT = "m2";
     private static final int MAX_PAGES = 8;
     private static final Pattern ORIGINAL_PHOTO = Pattern.compile("https://st-lento\\.pl/adpics/original/[^\"\\s]+\\.jpg");
@@ -52,12 +54,15 @@ public class LentoAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
+        Optional<String> district = Optional.ofNullable(DISTRICTS.get(scope));
+        String search = district.map(slug -> SEARCH + "?d=" + slug).orElse(SEARCH);
+        String pageSeparator = district.isPresent() ? "&" : "?";
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
-            Document document = Pages.document(Pages.search(fetcher, page == 1 ? SEARCH : SEARCH + PAGE + page));
+            Document document = Pages.document(Pages.search(fetcher, page == 1 ? search : search + pageSeparator + PAGE + page));
             int before = listings.size();
-            searchPage(document).forEach(listing -> listings.putIfAbsent(listing.externalId(), listing));
+            searchPage(document, scope).forEach(listing -> listings.putIfAbsent(listing.externalId(), listing));
             if (listings.size() == before || document.selectFirst("a[href$=page=" + (page + 1) + "]") == null) {
                 break;
             }
@@ -65,7 +70,11 @@ public class LentoAdapter implements SourceAdapter {
         return List.copyOf(listings.values());
     }
 
-    List<Listing> searchPage(Document document) {
+    /**
+     * Rows of the scope only: the list mixes in promoted ads from all over Poland ("Cała Polska") and other districts.
+     */
+    List<Listing> searchPage(Document document, SearchScope scope) {
+        String wanted = DISTRICTS.getOrDefault(scope, WARSAW);
         if (document.selectFirst("div.tablelist-tr") == null) {
             throw new ParseException("lento: no result rows on the search page");
         }
@@ -73,7 +82,8 @@ public class LentoAdapter implements SourceAdapter {
         for (Element row : document.select("div.tablelist-tr[data-id]")) {
             Element title = row.selectFirst("a.title-list-item");
             Element location = row.selectFirst(".mark-pointer");
-            if (title == null || location == null || !Texts.normalize(location.text()).contains(MOKOTOW)) {
+            if (title == null || location == null || !Texts.normalize(location.text()).startsWith(WARSAW)
+                    || !Texts.normalize(location.text()).contains(wanted)) {
                 continue;
             }
             Optional<Double> area = row.select(".list-atrr-item-tab").eachText().stream()
@@ -109,7 +119,7 @@ public class LentoAdapter implements SourceAdapter {
         if (estate.isEmpty()) {
             return new DetailResult.Gone("brak danych ogłoszenia na stronie");
         }
-        return new DetailResult.Found(completed(listing, document, estate.get()));
+        return Pages.found(page, completed(listing, document, estate.get()));
     }
 
     Listing completed(Listing listing, Document document, JsonNode estate) {

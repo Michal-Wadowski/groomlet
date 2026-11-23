@@ -11,6 +11,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -34,7 +35,9 @@ public class NieruchomosciOnlineAdapter implements SourceAdapter {
 
     static final String ID = "nieruchomosci-online";
     private static final String SEARCH = "https://www.nieruchomosci-online.pl/szukaj.html"
-            + "?3,lokal-uzytkowy,wynajem,,Warszawa:20571,Mokot%%C3%%B3w,,,,%d-%d";
+            + "?3,lokal-uzytkowy,wynajem,,Warszawa:20571,%s,,,,%d-%d";
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "Mokot%C3%B3w", SearchScope.URSYNOW, "Ursyn%C3%B3w",
+            SearchScope.WARSAW, "");
     private static final String PAGE = "&p=";
     private static final Pattern OFFER_ID = Pattern.compile("/(\\d+)\\.html");
     private static final String OUT_OF_STOCK = "OutOfStock";
@@ -58,8 +61,8 @@ public class NieruchomosciOnlineAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
-        String search = SEARCH.formatted((int) Math.floor(properties.areaMin()), (int) Math.ceil(properties.areaMax()));
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
+        String search = SEARCH.formatted(DISTRICTS.get(scope), (int) Math.floor(properties.areaMin()), (int) Math.ceil(properties.areaMax()));
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
             Document document = Pages.document(Pages.search(fetcher, page == 1 ? search : search + PAGE + page));
@@ -120,7 +123,7 @@ public class NieruchomosciOnlineAdapter implements SourceAdapter {
             return new DetailResult.Gone("brak danych ogłoszenia na stronie");
         }
         boolean outOfStock = estate.get().path("offers").path(0).path("availability").asString().endsWith(OUT_OF_STOCK);
-        return outOfStock ? new DetailResult.Gone("oferta nieaktualna") : new DetailResult.Found(completed(listing, document, estate.get()));
+        return outOfStock ? new DetailResult.Gone("oferta nieaktualna") : Pages.found(page, completed(listing, document, estate.get()));
     }
 
     Listing completed(Listing listing, Document document, JsonNode estate) {
@@ -133,7 +136,7 @@ public class NieruchomosciOnlineAdapter implements SourceAdapter {
         String place = Json.text(estate, "address", "addressLocality").orElse("");
         return listing.toBuilder()
                 .title(Json.text(estate, "name").orElse(listing.title()))
-                .description(description != null ? Texts.tidy(description.wholeText()) : listing.description())
+                .description(description != null ? Texts.htmlToMarkdown(description.html()) : listing.description())
                 .geo(geo)
                 .address(Texts.isBlank(listing.address()) ? place : listing.address())
                 .images(images.isEmpty() ? listing.images() : images)

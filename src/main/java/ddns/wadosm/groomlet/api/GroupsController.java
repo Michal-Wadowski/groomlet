@@ -1,5 +1,6 @@
 package ddns.wadosm.groomlet.api;
 
+import ddns.wadosm.groomlet.enrich.OfferFacts;
 import ddns.wadosm.groomlet.group.GroupFilter;
 import ddns.wadosm.groomlet.group.GroupService;
 import ddns.wadosm.groomlet.group.GroupViews;
@@ -15,9 +16,12 @@ import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.serde.annotation.Serdeable;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Controller("/api/groups")
 @RequiredArgsConstructor
@@ -48,9 +52,24 @@ public class GroupsController {
                                          @Nullable @QueryValue Double priceMax,
                                          @Nullable @QueryValue String source,
                                          @Nullable @QueryValue String q,
-                                         @QueryValue(defaultValue = "newest") String sort) {
+                                         @QueryValue(defaultValue = "newest") String sort,
+                                         @Nullable @QueryValue String district,
+                                         @Nullable @QueryValue String quarter,
+                                         @Nullable @QueryValue Boolean core,
+                                         @Nullable @QueryValue Integer maxFloor,
+                                         @Nullable @QueryValue String use,
+                                         @Nullable @QueryValue String features) {
+        Set<GroupFilter.Feature> required = blank(features) ? Set.of() : Arrays.stream(features.split(","))
+                .filter(value -> !value.isBlank()).map(value -> enumValue(GroupFilter.Feature.class, value.strip()))
+                .collect(Collectors.toSet());
         return views.list(new GroupFilter(enumValue(GroupFilter.View.class, view), areaMin, areaMax, priceMin, priceMax,
-                source == null || source.isBlank() ? null : source, q, enumValue(GroupFilter.Sort.class, sort)));
+                blank(source) ? null : source, q, enumValue(GroupFilter.Sort.class, sort), blank(district) ? null : district,
+                blank(quarter) ? null : quarter, Boolean.TRUE.equals(core), maxFloor,
+                blank(use) ? null : enumValue(OfferFacts.Use.class, use), required));
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     @Get("/{id}")

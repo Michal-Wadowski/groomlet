@@ -9,6 +9,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -32,7 +33,9 @@ public class SzybkoAdapter implements SourceAdapter {
 
     static final String ID = "szybko";
     private static final String BASE = "https://szybko.pl";
-    private static final String SEARCH = BASE + "/l/na-wynajem/nieruchomosci-komercyjne+lokal-uslugowy/Warszawa+Mokot%C3%B3w";
+    private static final String SEARCH = BASE + "/l/na-wynajem/nieruchomosci-komercyjne+lokal-uslugowy/Warszawa";
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "+Mokot%C3%B3w", SearchScope.URSYNOW, "+Ursyn%C3%B3w",
+            SearchScope.WARSAW, "");
     private static final String PAGE = "?strona=";
     private static final Pattern AREA_IN_NAME = Pattern.compile("([\\d.,]+)\\s*m2\\s*$");
     private static final String PLACEHOLDER = "no_photo";
@@ -49,10 +52,11 @@ public class SzybkoAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
+        String search = SEARCH + DISTRICTS.get(scope);
         Map<String, Listing> listings = new LinkedHashMap<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
-            Document document = Pages.document(Pages.search(fetcher, page == 1 ? SEARCH : SEARCH + PAGE + page));
+            Document document = Pages.document(Pages.search(fetcher, page == 1 ? search : search + PAGE + page));
             int before = listings.size();
             searchPage(document).forEach(listing -> listings.putIfAbsent(listing.externalId(), listing));
             if (listings.size() == before || document.selectFirst("a[href*=strona=" + (page + 1) + "]") == null) {
@@ -112,7 +116,7 @@ public class SzybkoAdapter implements SourceAdapter {
                 .map(image -> image.hasAttr("data-src") ? image.attr("abs:data-src") : image.attr("abs:src"))
                 .filter(url -> !url.contains("/images/") && !url.contains(PLACEHOLDER))
                 .distinct().toList();
-        return new DetailResult.Found(listing.toBuilder()
+        return Pages.found(page, listing.toBuilder()
                 .title(Json.text(estate.get(), "name").map(Texts::tidy).map(name -> name.replace("\n", " ")).orElse(listing.title()))
                 .description(Json.text(estate.get(), "description").map(Texts::tidy).orElse(listing.description()))
                 .area(area.orElse(listing.area()))

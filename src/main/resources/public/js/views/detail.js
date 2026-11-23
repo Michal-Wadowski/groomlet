@@ -1,6 +1,6 @@
 import {fetchGroup, setDismissed, setFavorite, splitOffer} from '../api.js';
 import {details, el, errorBox, replaceChildren} from '../dom.js';
-import {formatArea, formatDate, formatDateTime, formatPrice, formatRate} from '../format.js';
+import {factChips, formatArea, formatDate, formatDateTime, formatLocation, formatPrice, formatRate, markdownBlocks} from '../format.js';
 import {icon} from '../icons.js';
 
 const ZONE_COLOR = '#7c3aed';
@@ -84,6 +84,9 @@ function view(group, map) {
                 el('span', {class: 'offer-area'}, formatArea(summary.area)),
                 el('span', {class: 'offer-rate'}, formatRate(summary.pricePerM2))),
             summary.address ? el('div', {class: 'offer-address'}, icon('pin'), summary.address) : null,
+            summary.location || summary.core ? el('div', {class: 'offer-location'},
+                summary.core ? el('span', {class: 'badge core'}, 'Służew/Ksawerów') : null,
+                formatLocation(summary.location), summary.location ? el('span', {class: 'hint'}, ` (${summary.location.reason})`) : null) : null,
             el('div', {class: 'actions'},
                 el('button', {type: 'button', class: summary.favorite ? '' : 'secondary', onclick: async () => {
                     await setFavorite(summary.id, !summary.favorite);
@@ -100,12 +103,37 @@ function view(group, map) {
                 group.offers.map(offer => el('a', {class: 'badge', href: offer.url, target: '_blank', rel: 'noopener noreferrer'},
                     icon('external'), offer.label)))),
         gallery(group.images),
+        factsCard(summary),
         tabs,
         panel,
         map,
         el('p', {class: 'hint'}, `Strefa: ${summary.zoneReason ?? '—'}. Pierwszy raz widziane ${formatDateTime(summary.firstSeenAt)}.`));
     select(0);
     return result;
+}
+
+function factsCard(summary) {
+    const chips = factChips(summary.facts);
+    if (!chips.length && !summary.facts?.notes) {
+        return summary.factsPending ? el('p', {class: 'hint'}, 'Opis czeka na odczytanie przez lokalny model językowy (piętro, przeznaczenie, media).') : null;
+    }
+    return el('section', {class: 'facts-card'},
+        el('h3', {}, 'Z opisu (AI)'),
+        el('div', {class: 'offer-facts'}, chips.map(chip =>
+            el('span', {class: `fact${chip.positive === true ? ' yes' : chip.positive === false ? ' no' : ''}`}, chip.text))),
+        summary.facts?.notes ? el('p', {class: 'notes'}, summary.facts.notes) : null,
+        el('p', {class: 'hint'}, 'Odczytane z opisów przez lokalny model językowy; może się mylić — sprawdź w ogłoszeniu.'));
+}
+
+/** The description's Markdown as elements; text only, never HTML. */
+function description(text) {
+    if (!text) {
+        return el('div', {class: 'description'}, 'Brak opisu.');
+    }
+    const line = spans => spans.map(span => span.bold ? el('strong', {}, span.text) : span.text);
+    return el('div', {class: 'description markdown'}, markdownBlocks(text).map(block => block.type === 'ul'
+        ? el('ul', {}, block.items.map(item => el('li', {}, line(item))))
+        : el('p', {}, block.lines.map((spans, index) => [index ? el('br') : null, line(spans)]))));
 }
 
 function gallery(images) {
@@ -140,9 +168,11 @@ function offerPanel(summary, offer, canSplit) {
             ['Widziane', `${formatDateTime(offer.firstSeenAt)} – ${formatDateTime(offer.lastSeenAt)}`],
             ['Stan', offer.active ? 'aktywne' : `zakończone: ${offer.inactiveReason ?? ''}`],
             ['Strefa', offer.zoneReason],
+            ['Położenie', offer.location ? `${formatLocation(offer.location) || '—'} (${offer.location.reason})` : null],
+            ['AI', offer.factsError ? `nie udało się odczytać: ${offer.factsError}` : null],
             ...attributes.map(([name, value]) => [name, value]),
         ]),
-        el('div', {class: 'description'}, offer.description || 'Brak opisu.'),
+        description(offer.description),
         canSplit ? el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', onclick: async () => {
             await splitOffer(summary.id, offer.id);
             onChange();

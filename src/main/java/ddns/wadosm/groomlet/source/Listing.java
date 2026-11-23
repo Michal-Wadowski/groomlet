@@ -16,7 +16,12 @@ import java.util.Map;
  *                    page does not have to be read
  * @param active      false when the portal itself marks it as ended or archived
  * @param expiresAt   the end of publication, when the portal states it (city notices)
- * @param description plain text, paragraphs separated by blank lines
+ * @param description Markdown (see {@code Texts.htmlToMarkdown}); older offers plain text, paragraphs separated by
+ *                    blank lines
+ * @param scope       the search that found it (set by the crawl)
+ * @param pageText    the main content of the offer page as Markdown (Readability), when the page was read: often has
+ *                    the portal's parameters (floor, media, purpose) that the description lacks. Input of the language
+ *                    model, not shown
  */
 @Serdeable
 @Builder(toBuilder = true)
@@ -36,7 +41,9 @@ public record Listing(String source,
                       @Nullable OfferKind kind,
                       boolean complete,
                       boolean active,
-                      @Nullable Map<String, String> attributes) {
+                      @Nullable Map<String, String> attributes,
+                      @Nullable SearchScope scope,
+                      @Nullable String pageText) {
 
     public String id() {
         return source + ":" + externalId;

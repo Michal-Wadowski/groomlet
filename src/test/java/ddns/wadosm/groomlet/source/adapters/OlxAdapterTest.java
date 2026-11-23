@@ -3,6 +3,7 @@ package ddns.wadosm.groomlet.source.adapters;
 import ddns.wadosm.groomlet.Fixtures;
 import ddns.wadosm.groomlet.source.DetailResult;
 import ddns.wadosm.groomlet.source.Listing;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.Page;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class OlxAdapterTest {
     void searchResultsAreCompleteOffers() {
         Fixtures.FakeFetcher fetcher = new Fixtures.FakeFetcher().on("api/v1/offers?", "olx-list.json");
 
-        List<Listing> listings = adapter.search(fetcher);
+        List<Listing> listings = adapter.search(fetcher, SearchScope.MOKOTOW);
 
         assertThat(fetcher.requested()).singleElement().asString().contains("district_id=353", "filter_float_m%3Afrom=25");
         assertThat(listings).hasSize(21).allMatch(Listing::complete);
@@ -34,14 +35,14 @@ class OlxAdapterTest {
 
     @Test
     void approximatePinIsNotPrecise() {
-        Listing first = adapter.search(new Fixtures.FakeFetcher().on("api/v1/offers?", "olx-list.json")).getFirst();
+        Listing first = adapter.search(new Fixtures.FakeFetcher().on("api/v1/offers?", "olx-list.json"), SearchScope.MOKOTOW).getFirst();
 
         assertThat(first.geo().precise()).isFalse();
     }
 
     @Test
     void deletedOfferIsGone() {
-        Listing listing = adapter.search(new Fixtures.FakeFetcher().on("api/v1/offers?", "olx-list.json")).getFirst();
+        Listing listing = adapter.search(new Fixtures.FakeFetcher().on("api/v1/offers?", "olx-list.json"), SearchScope.MOKOTOW).getFirst();
 
         DetailResult result = adapter.detail(new Fixtures.FakeFetcher().on("api/v1/offers/", new Page(404, "", "x")), listing);
 

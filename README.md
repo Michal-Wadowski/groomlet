@@ -1,9 +1,11 @@
 # Groomlet
 
-Search for a commercial space to rent for a dog-grooming salon in Warsaw, **Służew / Ksawerów only** (Mokotów).
-Every hour the app reads the Mokotów search results of eleven portals, keeps the offers in the zone and the area
-range, joins the same place shown on several portals into one entry, and shows them newest first, with photos,
-descriptions and links to the originals.
+Search for a commercial space to rent for a dog-grooming salon in Warsaw: **Mokotów and Ursynów**, Służew / Ksawerów
+preferred. Every hour the app reads the Mokotów, Ursynów and whole-Warsaw search results of eleven portals, keeps the
+offers in the range and the area range, labels each with its district, MSI quarter and street, joins the same place
+shown on several portals into one entry, and shows them newest first, with photos, descriptions and links to the
+originals. A local language model then reads each description, slowly and in the background, for the floor, the
+unit's current or former use, water, shop window, entrance and other facts that matter for a grooming salon.
 
 - minipc (after deploy): <http://192.168.0.52/groomlet/> on the LAN; password-protected from outside.
 - Locally: <http://localhost:8080/>.
@@ -12,13 +14,15 @@ descriptions and links to the originals.
 
 | Tab | What it shows |
 |---|---|
-| Oferty | Active places in the zone, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order. |
+| Oferty | Active places in Mokotów and Ursynów, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order, district, MSI quarter, "only Służew/Ksawerów", and the facts read by the model: floor, current/former use, street entrance, shop window, water, WC, parking, step-free, not in a residential building. |
 | Ulubione | Places marked with the star, also after the offer ended. |
 | Odrzucone | Places dismissed with the thumbs-down; "Przywróć" brings one back. |
-| Poza strefą | Active offers in the area range that the zone filter left out, to check it. |
+| Poza strefą | Active offers in the area range that the range filter left out (another district, or a whole-Warsaw offer that does not say where it is), to check it. |
 | Zakończone | Places whose offers all ended. |
-| Status | Last and next run, result of every portal, "Szukaj teraz" (all portals or one). |
+| Status | Last and next run, result of every portal, "Szukaj teraz" (all portals or one), progress of the model's reading ("Odczytaj teraz"). |
 
+- **A card** shows the location ("Mokotów › Stegny · ul. Bonifraterska", hover for the evidence), a "Służew/Ksawerów" badge
+  for the preferred part, and chips with the facts the model read (green yes, red no; "opis czeka…" until read).
 - **Click a card** for the window with all photos of all portals, each portal's own description and details (a tab per
   portal), the links, and a map with the zone circles.
 - **Star / thumbs-down** belong to the place, not to one portal's offer: a dismissed place stays dismissed when the same offer is
@@ -26,37 +30,58 @@ descriptions and links to the originals.
 - **Wrong grouping:** in the window, "To inne miejsce — wydziel ofertę" takes one portal's offer out. Two cards that
   are the same place: the link icon on one, then on the other.
 
-## Zone
+## Range and location
 
-In `zone/SearchZone.java`, outlines in `src/main/resources/zone.json`: the official MSI quarters Służew and Ksawerów
-from OpenStreetMap (relations 11190504 and 11190505).
+**Gazetteer.** `src/main/resources/warsaw.json.gz`: Warsaw's 18 districts, their MSI quarters (outlines, simplified to
+8 m) and every named street with the quarters it runs through, from OpenStreetMap. Built by
+`tools/gazetteer/build_gazetteer.py` from Geofabrik's Mazowieckie extract (the public Overpass servers were too
+overloaded); the script's header has the commands. Rebuild it when OSM changes matter, rarely.
 
-- **Precise position** (a pin at the address): inside one of the two outlines, or at most 100 m outside (pins are
-  often on the street in front).
-- **No precise position** (only a street, or the pin is the district centre): the text decides.
-  - A street of the office district next door (Służewiec: Domaniewska, Marynarska, Postępu, Wołoska…) or another part
-    of Mokotów in the title or address: out. Their offices often advertise "near metro Wilanowska".
-  - Anywhere in title, address or description: Służew (not Służewiec, the office district), Ksawerów, Wałbrzyska,
-    Wernyhory, Bacha, metro Służew, metro Wilanowska.
-  - Only in the title or address: Puławska, Niepodległości, Wilanowska. These run far beyond the zone, and "near
-    Puławska" in a description says little.
-- City notices (ETO) are kept when the title names Mokotów or a zone keyword. Garages, parking places, storage rooms
-  and renewals for the current tenant are dropped.
+**Location** (`location/Locator.java`), the first that applies:
 
-The "Poza strefą" tab and the map in the window (outlines drawn) are there to tune it. A changed rule applies to all
-stored offers on the next start of the app.
+1. The portal's precise pin: the quarter whose outline holds it (150 m tolerance for the simplified outlines).
+2. The title and address: quarter and district names anywhere, inflected ("na Stegnach", "w Ursynowie"); street names
+   only where they read as an address: after "ul.", "al.", "pl.", "przy", as a whole part of the address field, or
+   before a house number in the title. A street name alone in a sentence is too often a plain word ("Prosta"). A street
+   through several districts gives all of them (Puławska: Mokotów/Ursynów). "Mokotowska" (a street in Śródmieście) is
+   not Mokotów. Quarters named with a common word (Las, Koło, Zacisze, Lotnisko…) count only in the address field or
+   after "osiedle".
+3. The description, for Mokotów and Ursynów only: their quarters, the districts, their streets after "ul.". It labels
+   only offers whose heading says nothing, and never places an offer in another district ("10 minut od Mokotowa").
+4. The district search of the portal that found it.
+
+**Range** (`zone/ZoneClassifier.java`):
+
+- **Służew/Ksawerów** (preferred, "core") by the rules of `zone/SearchZone.java`, as before: inside the official MSI
+  outlines (`zone.json`, OSM relations 11190504 and 11190505) or 100 m outside; without a precise position its streets
+  (Wałbrzyska, Wernyhory, Bacha), metro Służew/Wilanowska, and Puławska/Niepodległości/Wilanowska in the title or address,
+  but not with a street of the Służewiec office district in the heading.
+- **Mokotów, Ursynów:** a pin in them or 100 m outside; else the location above lies only in them.
+- Out: a pin or a heading in another district; a whole-Warsaw offer that names neither district.
+- City notices (ETO) are kept when the title names Mokotów, Ursynów or a core keyword. Garages, parking places, storage
+  rooms and renewals for the current tenant are dropped.
+
+The "Poza strefą" tab and the map in the window are there to tune it. A changed rule (or a rebuilt gazetteer) applies
+to all stored offers on the next start of the app. Offers stored before the Ursynów and whole-Warsaw searches count as
+found by the Mokotów search.
 
 ## Sources
+
+Every portal is searched three times per run (Mokotów, Ursynów, whole Warsaw; an offer keeps the first search that
+found it), except OLX (no whole-Warsaw search: every OLX offer carries its district) and ETO (one city-wide list).
+A whole-Warsaw result whose card already shows another district is dropped before its page is read ("Inna dzielnica"
+on the status page). An offer outside the range that disappears from the results ends after 2 runs without its page
+being checked.
 
 | Portal | How it is read | Area filter | Notes |
 |---|---|---|---|
 | Otodom | `__NEXT_DATA__` JSON of search and offer pages | portal | coordinates on the offer page |
-| OLX | the JSON API the search page itself loads (`/api/v1/offers`, district Mokotów) | portal | results already complete, so single offers are never requested (OLX answers 403 to its per-offer endpoint); an offer missing from 2 searches ends; pin precise only when the seller shows it |
+| OLX | the JSON API the search page itself loads (`/api/v1/offers`, districts 353 Mokotów, 373 Ursynów) | portal | results already complete, so single offers are never requested (OLX answers 403 to its per-offer endpoint); an offer missing from 2 searches ends; pin precise only when the seller shows it |
 | Gratka, Morizon | same Nuxt platform: schema.org list, `__NUXT_DATA__` on the offer page | portal | pin precise only with a street |
 | Nieruchomości-online | schema.org on search and offer pages | portal | |
 | Domiporta | HTML cards, schema.org + microdata on the offer page | portal | |
-| Adresowo | HTML (Mokotów list, all pages) | app | only the first photo without logging in |
-| Lento | HTML (Mokotów list) | app | promoted ads from elsewhere dropped; map pin is the district |
+| Adresowo | HTML (district lists `mokotow-u`, `ursynow-Q`, all pages) | app | only the first photo without logging in |
+| Lento | HTML (district lists `?d=`) | app | promoted ads from elsewhere and rows of other districts dropped; map pin is the district |
 | Sprzedajemy | HTML | app | no position |
 | Szybko | HTML, schema.org on the offer page | app | area from price ÷ price per m², then from the offer |
 | Miasto (ETO) | the city's notice board, category "najem" | — | notices, usually no price or photos; ZGN Mokotów publishes there too |
@@ -83,6 +108,42 @@ reason on the Status page. Capture the new page as a fixture, fix the adapter an
 - Offers published more than 180 days ago are ended as outdated, city notices at their publication end. Ended offers
   are deleted 60 days later, unless their place is a favourite or dismissed.
 
+## Descriptions as text
+
+Descriptions arrive as HTML and are stored as Markdown (flexmark html2md: paragraphs, lists, bold kept; links and
+images reduced to text). The app renders that Markdown itself, as text, never as HTML. When an offer's own page is read,
+its main content is also extracted with Readability4J (Mozilla's Readability) and stored as Markdown (`pageText`, not
+shown): it often has the portal's parameters that the description lacks (Otodom's "Media: woda prąd kanalizacja",
+"Piętro"). Readability fails on some layouts (Adresowo) and finds nothing in a bare description fragment; then there is no
+page text. ETO notices take their text from Readability first, from their own selectors otherwise.
+
+## Facts read by the language model
+
+`enrich/`: the self-hosted LLM of the redmi-llm project (LFM3 1.7B on a phone, about 10 tokens/s, shared with other
+users) reads each offer and stores what it found apart from the offer (collection `enrichments`). The crawl never waits
+for it: an offer is shown at once and gets its facts when read.
+
+- **Fields:** floor (suterena, parter, wysoki parter, 1, 2, 3, 4+, kilka), current or former use (fryzjer/kosmetyka,
+  zwierzęta, medyczny, sklep, gastronomia, biuro, usługi, magazyn, surowy, inny) with the ad's own words, street entrance,
+  shop window, water, sewage, WC, ventilation, parking, residential building, step-free entrance, and a short note on
+  animals, noise, trade restrictions, shower or floor drain. Yes/no fields are "tak"/"nie"/"?" in the reply: with plain
+  booleans the small model wrote false for whatever the ad did not mention.
+- **Input:** title, address, the portal's parameters, the Markdown description, then the lines of the page text that the
+  description lacks; cut to 4500 characters (prompt processing is the slow part).
+- **Request:** temperature 0, reasoning off, the reply constrained to a JSON schema (llama.cpp grammar). The system prompt
+  (`src/main/resources/llm/facts-system.md`: field definitions and one example, ~1.2k tokens) goes first, byte-identical,
+  with a named prompt cache (`X-Cache-Key: groomlet-facts-<prompt hash>`): the node keeps it across requests and model
+  switches, so each offer costs only its own text. Measured: 40 s cold, ~17–20 s per offer with the cache, mostly the
+  ~150 answer tokens.
+- **Pace:** a job every 5 min reads due offers one at a time, 20 s pause after each, at most 20 min per run
+  (`groomlet.llm.*`). Only active offers in the range and area range, Służew/Ksawerów first, then newest first. The same
+  text on another portal reuses the reading (same input hash); a changed description or prompt is read again. An
+  unreachable model stops the run without counting against the offer; a failed reading is retried after 6 h, 3 times at
+  most.
+- Enabled on minipc only (`groomlet.llm.enabled`), where it calls the gateway container directly
+  (`http://redmi-llm-service:8080/v1`). Locally: Status → "Odczytaj teraz" (`POST /api/enrich`) uses the LAN gateway.
+- The filters on facts show only places whose facts are known; the model can be wrong, the window says so.
+
 ## Joining the same place from several portals
 
 No language model, no vector database (`group/OfferSimilarity.java`). The same place on two portals is nearly always
@@ -107,7 +168,7 @@ splits and merges do not.
 
 ## Development
 
-Java 25, Maven wrapper, Micronaut 5.2, MongoDB, jsoup, Jackson 3, vanilla-JS single page app in
+Java 25, Maven wrapper, Micronaut 5.2, MongoDB, jsoup, Jackson 3, flexmark html2md, Readability4J, vanilla-JS single page app in
 `src/main/resources/public`. Same stack and layout as footprint.
 
 ```bash

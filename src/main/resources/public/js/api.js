@@ -24,3 +24,4 @@ export const mergeGroups = (id, otherGroupId) => request('POST', `api/groups/${e
 export const fetchStatus = () => request('GET', 'api/status');
 export const startCrawl = source => request('POST', `api/crawl${source ? `?source=${encodeURIComponent(source)}` : ''}`);
 export const regroup = () => request('POST', 'api/regroup');
+export const startEnrichment = () => request('POST', 'api/enrich');

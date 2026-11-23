@@ -1,5 +1,8 @@
 package ddns.wadosm.groomlet.offer;
 
+import ddns.wadosm.groomlet.enrich.Enrichment;
+import ddns.wadosm.groomlet.enrich.EnrichmentStore;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -79,6 +82,36 @@ public final class InMemoryStores {
         @Override
         public void put(String key, Object value) {
             values.put(key, value);
+        }
+    }
+
+    public static final class Enrichments implements EnrichmentStore {
+
+        private final Map<String, Enrichment> enrichments = new LinkedHashMap<>();
+
+        @Override
+        public List<Enrichment> all() {
+            return new ArrayList<>(enrichments.values());
+        }
+
+        @Override
+        public Optional<Enrichment> find(String offerId) {
+            return Optional.ofNullable(enrichments.get(offerId));
+        }
+
+        @Override
+        public Optional<Enrichment> doneWithHash(String inputHash) {
+            return enrichments.values().stream().filter(enrichment -> enrichment.done() && enrichment.inputHash().equals(inputHash)).findFirst();
+        }
+
+        @Override
+        public void save(Enrichment enrichment) {
+            enrichments.put(enrichment.offerId(), enrichment);
+        }
+
+        @Override
+        public void delete(Collection<String> offerIds) {
+            offerIds.forEach(enrichments::remove);
         }
     }
 }

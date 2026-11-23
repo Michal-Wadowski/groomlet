@@ -36,6 +36,20 @@ groomlet:
     max-age: 180d
     purge-after: 60d
     images-per-offer: 4
+  # Offers read by the self-hosted language model (redmi-llm), see enrich.EnrichmentService. Enabled per environment.
+  llm:
+    enabled: false
+    base-url: "http://192.168.0.52/llm/v1"
+    model: lfm3-text
+    # A 1.5k-token prompt and ~150 tokens of answer: ~20 s with the prompt cache, a few minutes cold
+    request-timeout: 10m
+    tick: 5m
+    batch: 20m
+    pause: 20s
+    max-input-chars: 4500
+    max-output-tokens: 320
+    max-attempts: 3
+    retry-after: 6h
   # Scheduled runs are enabled per environment (minipc), so tests and local runs never crawl on their own
   schedule:
     enabled: false

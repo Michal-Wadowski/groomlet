@@ -1,5 +1,6 @@
 package ddns.wadosm.groomlet.offer;
 
+import ddns.wadosm.groomlet.location.Location;
 import ddns.wadosm.groomlet.source.Listing;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
@@ -16,6 +17,9 @@ import java.util.List;
  *                    again on every run, never shown
  * @param missedRuns  consecutive runs in which the portal's search did not list it
  * @param imageHashes fingerprints of the first photos (see {@code image.ImageFingerprints}), used to find duplicates
+ * @param inZone      in the search range (Mokotów, Ursynów), see {@code zone.ZoneClassifier}
+ * @param core        in Służew/Ksawerów, the preferred part of the range
+ * @param location    district, quarter and street as far as known
  * @param groupId     the place it belongs to, together with the same offer on other portals
  */
 @Serdeable
@@ -32,6 +36,8 @@ public record Offer(String id,
                     boolean areaInRange,
                     boolean inZone,
                     @Nullable String zoneReason,
+                    boolean core,
+                    @Nullable Location location,
                     @Nullable List<Long> imageHashes,
                     @Nullable String groupId) {
 

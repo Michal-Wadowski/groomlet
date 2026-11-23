@@ -2,7 +2,10 @@ package ddns.wadosm.groomlet;
 
 import ddns.wadosm.groomlet.source.Fetcher;
 import ddns.wadosm.groomlet.source.Page;
+import ddns.wadosm.groomlet.location.Gazetteer;
+import ddns.wadosm.groomlet.location.Locator;
 import ddns.wadosm.groomlet.zone.SearchZone;
+import ddns.wadosm.groomlet.zone.ZoneClassifier;
 import io.micronaut.serde.ObjectMapper;
 
 import java.io.IOException;
@@ -39,13 +42,33 @@ public final class Fixtures {
         return new Page(200, read(name), url);
     }
 
+    private static Gazetteer gazetteer;
+
     public static SearchZone zone() {
         return new SearchZone(ObjectMapper.getDefault());
     }
 
+    /** The real gazetteer (src/main/resources/warsaw.json.gz), read once: it is a few MB. */
+    public static synchronized Gazetteer gazetteer() {
+        if (gazetteer == null) {
+            gazetteer = new Gazetteer(ObjectMapper.getDefault());
+        }
+        return gazetteer;
+    }
+
+    public static Locator locator() {
+        return new Locator(gazetteer());
+    }
+
+    public static ZoneClassifier classifier() {
+        return new ZoneClassifier(zone(), locator(), gazetteer());
+    }
+
     public static GroomletProperties properties() {
         return new GroomletProperties(25, 60, "test-agent", new GroomletProperties.Crawl(Duration.ofHours(1), Duration.ZERO,
-                Duration.ZERO, Duration.ZERO, Duration.ofSeconds(5), 150, 2, Duration.ofDays(180), Duration.ofDays(60), 4));
+                Duration.ZERO, Duration.ZERO, Duration.ofSeconds(5), 150, 2, Duration.ofDays(180), Duration.ofDays(60), 4),
+                new GroomletProperties.Llm(true, "http://llm/v1", "test-model", Duration.ofMinutes(1), Duration.ofMinutes(5),
+                        Duration.ofMinutes(20), Duration.ofSeconds(20), 4500, 320, 3, Duration.ofHours(6)));
     }
 
     /**

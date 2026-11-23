@@ -13,6 +13,7 @@ import java.time.Instant;
  * @param inZone  of the listed, how many are in the zone and the area range
  * @param ended   offers found ended or removed in this run
  * @param skipped offers whose page could not be read or understood
+ * @param elsewhere offers of the whole-Warsaw search whose result already shows another district (page not read)
  */
 @Serdeable
 public record SourceRun(String source,
@@ -26,5 +27,6 @@ public record SourceRun(String source,
                         int ended,
                         int skipped,
                         int requests,
+                        int elsewhere,
                         @Nullable Instant lastSuccessAt) {
 }

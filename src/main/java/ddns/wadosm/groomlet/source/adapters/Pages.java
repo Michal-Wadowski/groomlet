@@ -1,8 +1,10 @@
 package ddns.wadosm.groomlet.source.adapters;
 
+import ddns.wadosm.groomlet.parse.Texts;
 import ddns.wadosm.groomlet.source.DetailResult;
 import ddns.wadosm.groomlet.source.FetchException;
 import ddns.wadosm.groomlet.source.Fetcher;
+import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.Page;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -24,6 +26,13 @@ final class Pages {
     private static final DateTimeFormatter POLISH_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     private Pages() {
+    }
+
+    /**
+     * The completed listing, with the main content of the offer page as Markdown for the language model.
+     */
+    static DetailResult found(Page page, Listing listing) {
+        return new DetailResult.Found(listing.withPageText(Texts.pageToMarkdown(page.finalUrl(), page.body()).orElse(null)));
     }
 
     static Document document(Page page) {

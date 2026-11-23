@@ -3,6 +3,7 @@ package ddns.wadosm.groomlet.source.adapters;
 import ddns.wadosm.groomlet.Fixtures;
 import ddns.wadosm.groomlet.source.DetailResult;
 import ddns.wadosm.groomlet.source.Listing;
+import ddns.wadosm.groomlet.source.SearchScope;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -19,7 +20,7 @@ class NuxtPortalAdapterTest {
     void readsGratkaSearchAndStopsWhenAPageBringsNothingNew() {
         Fixtures.FakeFetcher fetcher = new Fixtures.FakeFetcher().on("gratka.pl/nieruchomosci/lokale-uzytkowe", "gratka-list.html");
 
-        List<Listing> listings = gratka.search(fetcher);
+        List<Listing> listings = gratka.search(fetcher, SearchScope.MOKOTOW);
 
         assertThat(fetcher.requested()).hasSize(2);
         assertThat(listings).hasSize(35);
@@ -37,7 +38,7 @@ class NuxtPortalAdapterTest {
                 .on("&page=2", new ddns.wadosm.groomlet.source.Page(404, "", "https://www.morizon.pl/x"))
                 .on("morizon.pl/do-wynajecia", "morizon-list.html");
 
-        List<Listing> listings = morizon.search(fetcher);
+        List<Listing> listings = morizon.search(fetcher, SearchScope.MOKOTOW);
 
         assertThat(listings).hasSize(19);
         assertThat(fetcher.requested()).hasSize(2);

@@ -1,13 +1,20 @@
 import {fetchGroups, mergeGroups, setDismissed, setFavorite} from '../api.js';
 import {el, empty, errorBox, replaceChildren} from '../dom.js';
-import {formatAge, formatArea, formatPrice, formatRate} from '../format.js';
+import {factChips, formatAge, formatArea, formatLocation, formatPrice, formatRate, USE_LABELS} from '../format.js';
 import {icon} from '../icons.js';
 import {replaceParameters} from '../app.js';
 import {openDialog} from './detail.js';
 
 /** The salon needs 30-50 m²; applied when the list is opened without filters. */
 const DEFAULT_FILTERS = {areaMin: '30', areaMax: '50'};
-const FILTER_NAMES = ['q', 'areaMin', 'areaMax', 'priceMin', 'priceMax', 'source', 'sort'];
+const FILTER_NAMES = ['q', 'areaMin', 'areaMax', 'priceMin', 'priceMax', 'source', 'sort', 'district', 'quarter', 'core', 'maxFloor', 'use',
+    'features'];
+const FLOORS = {'': 'Dowolne piętro', '-1': 'Suterena', '0': 'Parter', '1': 'Do 1. piętra'};
+/** Facts the model read that a place must have; the API names (GroupFilter.Feature). */
+const FEATURES = {
+    'street-entrance': 'wejście od ulicy', 'shop-window': 'witryna', water: 'woda', toilet: 'WC', parking: 'parking',
+    'no-steps': 'bez schodów', 'not-residential': 'nie w bloku',
+};
 const SEARCH_DELAY_MS = 300;
 const SORTS = {newest: 'Najnowsze', price: 'Najtańsze', area: 'Najmniejsze', 'price-per-m2': 'Najtańsze za m²'};
 const EMPTY_MESSAGES = {
@@ -57,7 +64,18 @@ export async function render(container, options) {
             el('div', {class: 'filters'},
                 range('Metraż', 'areaMin', 'areaMax', 'm²', parameters, changed),
                 range('Cena', 'priceMin', 'priceMax', 'zł', parameters, changed),
-                count)),
+                count),
+            el('div', {class: 'filters'},
+                districtSelect(status, parameters, changed),
+                quarterSelect(status, parameters, changed),
+                checkbox('core', 'Tylko Służew/Ksawerów', parameters, changed)),
+            el('div', {class: 'filters'},
+                plainSelect('maxFloor', 'Piętro', FLOORS, parameters, changed),
+                plainSelect('use', 'Przeznaczenie', {'': 'Dowolne przeznaczenie',
+                    ...Object.fromEntries(Object.entries(USE_LABELS).map(([key, label]) => [key.toLowerCase(), label]))}, parameters, changed),
+                featureChecks(parameters, changed),
+                el('span', {class: 'hint', title: 'Piętro, przeznaczenie i cechy odczytuje z opisów lokalny model językowy, '
+                        + 'stopniowo i nie zawsze bezbłędnie. Filtr pokazuje tylko miejsca, dla których to odczytał.'}, '(z opisu, AI)'))),
         mergeSource ? el('div', {class: 'banner banner-info'}, icon('link'),
             el('span', {}, 'Wybierz drugą ofertę (ikona łącza), aby połączyć je w jedno miejsce.'),
             el('a', {href: '#', onclick: event => {
@@ -74,6 +92,49 @@ function range(label, minName, maxName, unit, parameters, changed) {
         value: parameters.get(name) ?? '', 'aria-label': `${label} ${name === minName ? 'od' : 'do'}`,
         oninput: event => changed(name, event.target.value)});
     return el('span', {class: 'range-field'}, label, input(minName), '–', input(maxName), unit);
+}
+
+function plainSelect(name, label, options, parameters, changed) {
+    return el('select', {'aria-label': label, onchange: event => changed(name, event.target.value)},
+        Object.entries(options).map(([value, text]) => el('option', {value, selected: (parameters.get(name) ?? '') === value}, text)));
+}
+
+function districtSelect(status, parameters, changed) {
+    const districts = status?.districts ?? [];
+    return el('select', {'aria-label': 'Dzielnica', onchange: event => {
+            parameters.delete('quarter');
+            changed('district', event.target.value);
+            rerender();
+        }},
+        el('option', {value: ''}, 'Mokotów i Ursynów'),
+        districts.map(district => el('option', {value: district.name, selected: parameters.get('district') === district.name}, district.name)));
+}
+
+function quarterSelect(status, parameters, changed) {
+    const chosen = parameters.get('district');
+    const districts = (status?.districts ?? []).filter(district => !chosen || district.name === chosen);
+    return el('select', {'aria-label': 'Osiedle (obszar MSI)', onchange: event => changed('quarter', event.target.value)},
+        el('option', {value: ''}, 'Każde osiedle'),
+        districts.map(district => el('optgroup', {label: district.name}, district.quarters.map(quarter =>
+            el('option', {value: quarter, selected: parameters.get('quarter') === quarter}, quarter)))));
+}
+
+function checkbox(name, label, parameters, changed) {
+    return el('label', {class: 'check'}, el('input', {type: 'checkbox', checked: parameters.get(name) === 'true',
+        onchange: event => changed(name, event.target.checked ? 'true' : '')}), label);
+}
+
+function featureChecks(parameters, changed) {
+    const selected = new Set((parameters.get('features') ?? '').split(',').filter(Boolean));
+    return Object.entries(FEATURES).map(([value, label]) => el('label', {class: 'check'},
+        el('input', {type: 'checkbox', checked: selected.has(value), onchange: event => {
+            if (event.target.checked) {
+                selected.add(value);
+            } else {
+                selected.delete(value);
+            }
+            changed('features', [...selected].join(','));
+        }}), label));
 }
 
 function select(name, options, parameters, changed) {
@@ -108,6 +169,24 @@ function plural(count) {
     const lastDigit = count % 10;
     const lastTwo = count % 100;
     return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'miejsca' : 'miejsc';
+}
+
+function locationLine(group) {
+    const label = formatLocation(group.location);
+    if (!label && !group.core) {
+        return null;
+    }
+    return el('div', {class: 'offer-location', title: group.location?.reason ?? ''},
+        group.core ? el('span', {class: 'badge core'}, 'Służew/Ksawerów') : null, label);
+}
+
+function factLine(group) {
+    const chips = factChips(group.facts);
+    if (!chips.length) {
+        return group.factsPending && group.inZone ? el('div', {class: 'offer-facts pending'}, 'opis czeka na odczytanie przez AI') : null;
+    }
+    return el('div', {class: 'offer-facts', title: 'Odczytane z opisu przez lokalny model językowy; może się mylić.'},
+        chips.map(chip => el('span', {class: `fact${chip.positive === true ? ' yes' : chip.positive === false ? ' no' : ''}`}, chip.text)));
 }
 
 export function offerHref(id) {
@@ -178,6 +257,8 @@ function card(group, selection, list, count, parameters) {
                 el('span', {class: 'offer-rate'}, formatRate(group.pricePerM2))),
             el('a', {class: 'offer-title', href, onclick: openHere}, group.title ?? '(bez tytułu)'),
             group.address ? el('div', {class: 'offer-address'}, icon('pin'), group.address) : null,
+            locationLine(group),
+            factLine(group),
             el('div', {class: 'offer-meta'},
                 group.isNew ? el('span', {class: 'badge new'}, 'nowe') : null,
                 group.kind === 'NOTICE' ? el('span', {class: 'badge notice'}, 'ogłoszenie miejskie') : null,

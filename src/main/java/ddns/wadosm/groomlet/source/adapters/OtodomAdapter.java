@@ -10,6 +10,7 @@ import ddns.wadosm.groomlet.source.Listing;
 import ddns.wadosm.groomlet.source.OfferKind;
 import ddns.wadosm.groomlet.source.Page;
 import ddns.wadosm.groomlet.source.ParseException;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.SourceAdapter;
 import jakarta.inject.Singleton;
 import org.jsoup.nodes.Document;
@@ -34,11 +35,13 @@ public class OtodomAdapter implements SourceAdapter {
 
     static final String ID = "otodom";
     private static final String BASE = "https://www.otodom.pl";
-    private static final String SEARCH = BASE + "/pl/wyniki/wynajem/lokal,biuro/mazowieckie/warszawa/warszawa/warszawa/mokotow"
+    private static final String SEARCH = BASE + "/pl/wyniki/wynajem/lokal,biuro/mazowieckie/warszawa/warszawa/warszawa%s"
             + "?areaMin=%d&areaMax=%d&by=LATEST&direction=DESC&limit=72&page=%d";
     private static final String OFFER = BASE + "/pl/oferta/";
     private static final String ACTIVE = "active";
-    private static final int MAX_PAGES = 5;
+    private static final int MAX_PAGES = 6;
+    private static final Map<SearchScope, String> DISTRICTS = Map.of(SearchScope.MOKOTOW, "/mokotow", SearchScope.URSYNOW, "/ursynow",
+            SearchScope.WARSAW, "");
 
     private final GroomletProperties properties;
 
@@ -57,10 +60,10 @@ public class OtodomAdapter implements SourceAdapter {
     }
 
     @Override
-    public List<Listing> search(Fetcher fetcher) {
+    public List<Listing> search(Fetcher fetcher, SearchScope scope) {
         List<Listing> listings = new ArrayList<>();
         for (int page = 1; page <= MAX_PAGES; page++) {
-            String url = SEARCH.formatted((int) Math.floor(properties.areaMin()), (int) Math.ceil(properties.areaMax()), page);
+            String url = SEARCH.formatted(DISTRICTS.get(scope), (int) Math.floor(properties.areaMin()), (int) Math.ceil(properties.areaMax()), page);
             JsonNode searchAds = nextData(Pages.document(Pages.search(fetcher, url)))
                     .path("props").path("pageProps").path("data").path("searchAds");
             if (searchAds.isMissingNode()) {
@@ -108,7 +111,7 @@ public class OtodomAdapter implements SourceAdapter {
         if (!ACTIVE.equals(status)) {
             return new DetailResult.Gone("status " + status);
         }
-        return new DetailResult.Found(completed(listing, ad));
+        return Pages.found(page, completed(listing, ad));
     }
 
     Listing completed(Listing listing, JsonNode ad) {
@@ -130,7 +133,7 @@ public class OtodomAdapter implements SourceAdapter {
                 .filter(part -> !Texts.isBlank(part)).collect(Collectors.joining(", "));
         return listing.toBuilder()
                 .title(Json.text(ad, "title").orElse(listing.title()))
-                .description(Texts.htmlToText(ad.path("description").asString("")))
+                .description(Texts.htmlToMarkdown(ad.path("description").asString("")))
                 .images(images.isEmpty() ? listing.images() : images)
                 .geo(geo)
                 .address(address)

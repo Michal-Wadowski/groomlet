@@ -3,6 +3,7 @@ package ddns.wadosm.groomlet.source.adapters;
 import ddns.wadosm.groomlet.Fixtures;
 import ddns.wadosm.groomlet.source.DetailResult;
 import ddns.wadosm.groomlet.source.Listing;
+import ddns.wadosm.groomlet.source.SearchScope;
 import ddns.wadosm.groomlet.source.Page;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class OtodomAdapterTest {
     void readsSearchResultsWithAreaFilterInTheUrl() {
         Fixtures.FakeFetcher fetcher = new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html");
 
-        List<Listing> listings = adapter.search(fetcher);
+        List<Listing> listings = adapter.search(fetcher, SearchScope.MOKOTOW);
 
         assertThat(fetcher.requested()).singleElement().asString().contains("areaMin=25", "areaMax=60", "by=LATEST");
         assertThat(listings).hasSize(32);
@@ -35,7 +36,7 @@ class OtodomAdapterTest {
 
     @Test
     void completesAnOfferFromItsPage() {
-        Listing listed = adapter.search(new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html")).getFirst();
+        Listing listed = adapter.search(new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html"), SearchScope.MOKOTOW).getFirst();
         Fixtures.FakeFetcher fetcher = new Fixtures.FakeFetcher()
                 .on("/oferta/", Fixtures.page("otodom-detail.html", listed.url()));
 
@@ -56,7 +57,7 @@ class OtodomAdapterTest {
 
     @Test
     void removedOfferIsGone() {
-        Listing listed = adapter.search(new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html")).getFirst();
+        Listing listed = adapter.search(new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html"), SearchScope.MOKOTOW).getFirst();
 
         DetailResult result = adapter.detail(new Fixtures.FakeFetcher().on("/oferta/", new Page(410, "", listed.url())), listed);
 

@@ -79,6 +79,21 @@
       <scope>compile</scope>
     </dependency>
 
+    <!-- Main content of an HTML page or fragment (Mozilla's Readability), before it is turned into Markdown -->
+    <dependency>
+      <groupId>net.dankito.readability4j</groupId>
+      <artifactId>readability4j</artifactId>
+      <version>1.0.8</version>
+      <scope>compile</scope>
+    </dependency>
+
+    <!-- Descriptions arrive as HTML; kept as Markdown (paragraphs, lists, emphasis) for the app and the language model -->
+    <dependency>
+      <groupId>com.vladsch.flexmark</groupId>
+      <artifactId>flexmark-html2md-converter</artifactId>
+      <scope>compile</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.yaml</groupId>
       <artifactId>snakeyaml</artifactId>
