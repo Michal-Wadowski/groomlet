@@ -49,3 +49,33 @@ export function details(rows) {
         .filter(([, value]) => value !== undefined && value !== null && value !== '')
         .map(([label, value]) => [el('dt', {}, label), el('dd', {}, value)]));
 }
+
+/** Morizon's thumbnail proxy answers a deleted photo with this placeholder (a redirect, so no load error). */
+const MORIZON_HOST = 'staticmorizon.com.pl';
+const MORIZON_PLACEHOLDER = {width: 847, height: 518};
+
+/**
+ * Load and error handlers of a place's photos: a photo that fails (or is Morizon's placeholder) shows the next spare
+ * copy (the same photo from another portal), and is removed when none is left. The spares list is shared by the
+ * photos of one place and used up.
+ */
+export function photoHandlers(spares, onReplaced = () => {}) {
+    const failed = image => {
+        if (spares.length) {
+            image.src = spares.shift();
+        } else {
+            image.remove();
+        }
+        onReplaced(image);
+    };
+    return {
+        onerror: event => failed(event.target),
+        onload: event => {
+            const image = event.target;
+            if (image.src.includes(MORIZON_HOST) && image.naturalWidth === MORIZON_PLACEHOLDER.width
+                && image.naturalHeight === MORIZON_PLACEHOLDER.height) {
+                failed(image);
+            }
+        },
+    };
+}

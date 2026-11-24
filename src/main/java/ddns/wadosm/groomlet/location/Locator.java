@@ -191,11 +191,18 @@ public class Locator {
      * Street names that read as an address: after "ul." and the like, or (in a title) before a house number.
      */
     private List<GazetteerFile.Street> streetsInText(List<String> words, boolean houseNumberCounts) {
+        List<NameIndex.Match<Place>> placeNames = places.find(words);
         return streets.find(words).stream()
                 .filter(match -> afterPrefix(words, match.start())
                         || houseNumberCounts && match.end() < words.size() && HOUSE_NUMBER.matcher(words.get(match.end())).matches())
+                .filter(match -> placeNames.stream().noneMatch(place -> overlaps(place, match)))
                 .map(NameIndex.Match::value)
                 .toList();
+    }
+
+    /** "Północ" of "ul. Jagiellońska, Praga Północ" is part of the district's name, not the street "Grupy AK „Północ”". */
+    private static boolean overlaps(NameIndex.Match<?> first, NameIndex.Match<?> second) {
+        return first.start() < second.end() && second.start() < first.end();
     }
 
     private static boolean afterPrefix(List<String> words, int start) {

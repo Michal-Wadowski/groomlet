@@ -42,6 +42,16 @@ class LocatorTest {
     }
 
     @Test
+    void districtNameInTheDescriptionIsNotAStreetEndingWithTheSameWord() {
+        Location location = locator.locate(listing("Lokal 44m2 Warszawa", "Warszawa",
+                "Nowoczesne biuro 44 m² - Praga Północ, ul. Jagiellońska Lokalizacja: ul. Jagiellońska, Praga Północ, Warszawa", null,
+                SearchScope.WARSAW));
+
+        assertThat(location.district()).isNotEqualTo("Mokotów");
+        assertThat(location.street()).isNotEqualTo("Grupy AK „Północ”");
+    }
+
+    @Test
     void streetOnlyWhereItReadsAsAnAddress() {
         assertThat(locator.locate(listing("Lokal przy ul. Wałbrzyskiej", "Warszawa", null, null, SearchScope.WARSAW)))
                 .satisfies(location -> {

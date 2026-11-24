@@ -77,10 +77,15 @@ public class OtodomAdapter implements SourceAdapter {
         return listings;
     }
 
-    Listing listing(JsonNode item) {
-        List<String> images = StreamSupport.stream(item.path("images").spliterator(), false)
-                .map(image -> Json.text(image, "large").or(() -> Json.text(image, "medium")).orElse(""))
+    /** Photo URLs: "large" or "medium" in search results and older offer pages, "url" in newer offer pages. */
+    private static List<String> images(JsonNode node) {
+        return StreamSupport.stream(node.path("images").spliterator(), false)
+                .map(image -> Json.text(image, "large").or(() -> Json.text(image, "medium")).or(() -> Json.text(image, "url")).orElse(""))
                 .filter(url -> !url.isEmpty()).toList();
+    }
+
+    Listing listing(JsonNode item) {
+        List<String> images = images(item);
         return Listing.builder()
                 .source(ID)
                 .externalId(item.path("id").asString())
@@ -115,9 +120,7 @@ public class OtodomAdapter implements SourceAdapter {
     }
 
     Listing completed(Listing listing, JsonNode ad) {
-        List<String> images = StreamSupport.stream(ad.path("images").spliterator(), false)
-                .map(image -> Json.text(image, "large").or(() -> Json.text(image, "medium")).orElse(""))
-                .filter(url -> !url.isEmpty()).toList();
+        List<String> images = images(ad);
         JsonNode location = ad.path("location");
         Geo geo = Json.number(location, "coordinates", "latitude")
                 .flatMap(lat -> Json.number(location, "coordinates", "longitude")

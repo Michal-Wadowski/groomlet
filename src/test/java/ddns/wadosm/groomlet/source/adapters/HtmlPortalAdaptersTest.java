@@ -105,7 +105,7 @@ class HtmlPortalAdaptersTest {
     }
 
     @Test
-    void szybkoAreaFromPriceRatioThenFromOfferName() {
+    void szybkoAreaFromPriceRatioThenOfferNameAndFullDescriptionFromThePage() {
         SzybkoAdapter adapter = new SzybkoAdapter();
         List<Listing> listings = adapter.searchPage(Pages.document(Fixtures.page("szybko-list.html", "https://szybko.pl/x")));
 
@@ -115,6 +115,21 @@ class HtmlPortalAdaptersTest {
         assertThat(listings.getFirst().area()).isEqualTo(110.0);
         assertThat(listing.area()).isEqualTo(110.0);
         assertThat(listing.images()).isEmpty();
+        assertThat(listing.description()).startsWith("Wynajme magazyn 110m2 parter rampa").contains("DUŻE DRZWI WJAZDOWE")
+                .doesNotContain("Oferta aktualna", "Pokaż więcej");
+        assertThat(listing.attributes()).containsEntry("Piętro", "parter / 4").containsEntry("Liczba pokoi", "1")
+                .doesNotContainKeys("Numer ogłoszenia w Szybko.pl", "Data publikacji");
+    }
+
+    @Test
+    void szybkoTakesOnlyTheOffersOwnPhotosNotThoseOfSimilarOffers() {
+        Listing listed = Listing.builder().source("szybko").externalId("16006885").active(true)
+                .url("https://szybko.pl/o/na-wynajem/nieruchomosci-komercyjne/Warszawa+Mokot%C3%B3w/oferta-16006885").build();
+
+        Listing listing = detail(new SzybkoAdapter(), listed, "szybko-detail-photo.html");
+
+        assertThat(listing.images()).singleElement().asString()
+                .startsWith("https://mediaproxy.szybko.pl/1180x600/photo/asset/016/006/885/").contains("?signature=");
     }
 
     @Test

@@ -21,12 +21,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * szybko.pl, HTML. Cards show the price and the price per m² but not the area, so the area is their ratio until the
- * offer page (whose schema.org name ends with the area) gives it.
+ * offer page (whose schema.org name ends with the area) gives it. The offer page's schema.org description is cut to a
+ * short teaser: the full one is the page's "show more" block, and the details list ("Piętro: parter / 4") its
+ * parameters.
  */
 @Singleton
 public class SzybkoAdapter implements SourceAdapter {
@@ -38,8 +42,17 @@ public class SzybkoAdapter implements SourceAdapter {
             SearchScope.WARSAW, "");
     private static final String PAGE = "?strona=";
     private static final Pattern AREA_IN_NAME = Pattern.compile("([\\d.,]+)\\s*m2\\s*$");
-    private static final String PLACEHOLDER = "no_photo";
+    /** The offer's own photos (the page also shows similar offers'): signed, the asset id in groups of three digits. */
+    private static final String PHOTO = "https://mediaproxy\\.szybko\\.pl/1180x600/photo/asset/%s/[0-9a-f]+\\.jpg\\?signature=[0-9a-f]+";
+    private static final String ASSET_ID_DIGITS = "%09d";
+    private static final int ASSET_ID_GROUP = 3;
     private static final int MAX_PAGES = 5;
+    /** The full description, without the portal's green "offer is current" banner and its "show more" link. */
+    private static final String DESCRIPTION = "div.show-more";
+    private static final String NOT_DESCRIPTION = "p[style*=green], a.show-more-button";
+    private static final String DETAILS = "ul.property-features li:has(span)";
+    private static final Set<String> NOT_DETAILS = Set.of("Numer ogłoszenia w Szybko.pl", "Numer oferty w agencji", "Data publikacji");
+    private static final String LABEL_END = ":";
 
     @Override
     public String id() {
@@ -112,16 +125,42 @@ public class SzybkoAdapter implements SourceAdapter {
         }
         Optional<Double> area = Json.text(estate.get(), "offers", "name").map(String::strip).map(AREA_IN_NAME::matcher)
                 .filter(Matcher::find).flatMap(matcher -> Texts.number(matcher.group(1)));
-        List<String> images = document.select("img[data-src*=cdn.szybko.pl], img[src*=cdn.szybko.pl]").stream()
-                .map(image -> image.hasAttr("data-src") ? image.attr("abs:data-src") : image.attr("abs:src"))
-                .filter(url -> !url.contains("/images/") && !url.contains(PLACEHOLDER))
-                .distinct().toList();
+        List<String> images = photos(page.body(), listing.externalId());
+        Optional<String> description = Optional.ofNullable(document.selectFirst(DESCRIPTION)).map(block -> {
+            Element copy = block.clone();
+            copy.select(NOT_DESCRIPTION).remove();
+            return Texts.htmlToMarkdown(copy.html());
+        }).filter(text -> !text.isBlank());
         return Pages.found(page, listing.toBuilder()
                 .title(Json.text(estate.get(), "name").map(Texts::tidy).map(name -> name.replace("\n", " ")).orElse(listing.title()))
-                .description(Json.text(estate.get(), "description").map(Texts::tidy).orElse(listing.description()))
+                .description(description.or(() -> Json.text(estate.get(), "description").map(Texts::tidy)).orElse(listing.description()))
+                .attributes(details(document))
                 .area(area.orElse(listing.area()))
                 .images(images)
                 .complete(true)
                 .build());
+    }
+
+    private static List<String> photos(String html, String externalId) {
+        if (!externalId.chars().allMatch(Character::isDigit)) {
+            return List.of();
+        }
+        String digits = ASSET_ID_DIGITS.formatted(Long.parseLong(externalId));
+        String path = String.join("/", digits.substring(0, ASSET_ID_GROUP), digits.substring(ASSET_ID_GROUP, 2 * ASSET_ID_GROUP),
+                digits.substring(2 * ASSET_ID_GROUP));
+        return Pattern.compile(PHOTO.formatted(path)).matcher(html).results().map(MatchResult::group).distinct().toList();
+    }
+
+    private static Map<String, String> details(Document document) {
+        Map<String, String> details = new LinkedHashMap<>();
+        for (Element item : document.select(DETAILS)) {
+            String label = Texts.tidy(item.ownText());
+            label = label.endsWith(LABEL_END) ? label.substring(0, label.length() - LABEL_END.length()).strip() : label;
+            String value = Texts.tidy(item.selectFirst("span").text());
+            if (!label.isEmpty() && !value.isEmpty() && !NOT_DETAILS.contains(label)) {
+                details.put(label, value);
+            }
+        }
+        return details;
     }
 }

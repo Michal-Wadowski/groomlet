@@ -1,5 +1,5 @@
 import {fetchGroup, setDismissed, setFavorite, splitOffer} from '../api.js';
-import {details, el, errorBox, replaceChildren} from '../dom.js';
+import {details, el, errorBox, replaceChildren, photoHandlers} from '../dom.js';
 import {factChips, formatArea, formatDate, formatDateTime, formatLocation, formatPrice, formatRate, markdownBlocks} from '../format.js';
 import {icon} from '../icons.js';
 
@@ -12,7 +12,7 @@ let listHash = null;
 let openedMap = null;
 let onChange = () => {};
 
-/** The list reloads after a change made in the window (favourite, dismiss, split). */
+/** The list reloads after a change made in the window (favourite, remove, split). */
 export function setUpDialog(changed) {
     onChange = changed;
     const dialog = document.getElementById('offer-dialog');
@@ -31,9 +31,13 @@ export function setUpDialog(changed) {
     });
 }
 
-export async function openDialog(id) {
+/** Opens the place; one already open stays as it is unless reloaded (the list behind re-renders after changes). */
+export async function openDialog(id, reload = false) {
     const dialog = document.getElementById('offer-dialog');
     const body = document.getElementById('offer-dialog-body');
+    if (dialog.open && openedId === id && !reload) {
+        return;
+    }
     closeMap();
     openedId = id;
     if (!location.hash.startsWith('#offer/')) {
@@ -88,21 +92,19 @@ function view(group, map) {
                 summary.core ? el('span', {class: 'badge core'}, 'Służew/Ksawerów') : null,
                 formatLocation(summary.location), summary.location ? el('span', {class: 'hint'}, ` (${summary.location.reason})`) : null) : null,
             el('div', {class: 'actions'},
-                el('button', {type: 'button', class: summary.favorite ? '' : 'secondary', onclick: async () => {
-                    await setFavorite(summary.id, !summary.favorite);
-                    onChange();
-                    openDialog(summary.id);
-                }}, icon(summary.favorite ? 'starFilled' : 'star'), summary.favorite ? ' W ulubionych' : ' Do ulubionych'),
-                el('button', {type: 'button', class: summary.dismissed ? '' : 'secondary', onclick: async () => {
-                    await setDismissed(summary.id, !summary.dismissed);
-                    onChange();
-                    document.getElementById('offer-dialog').close();
-                }}, icon(summary.dismissed ? 'undo' : 'thumbsDown'), summary.dismissed ? ' Przywróć' : ' Odrzuć'),
+                toggleButton(summary.favorite, ['star', 'starFilled'], [' Do ulubionych', ' W ulubionych'], 'on', async on => {
+                    await setFavorite(summary.id, on);
+                    summary.favorite = on;
+                }),
+                toggleButton(summary.dismissed, ['trash', 'trash'], [' Usuń', ' Usunięte — przywróć'], 'removed', async on => {
+                    await setDismissed(summary.id, on);
+                    summary.dismissed = on;
+                }),
                 el('a', {class: 'badge', href: `#offer/${encodeURIComponent(summary.id)}`, target: '_blank', rel: 'noopener'},
                     icon('external'), 'Nowa karta'),
                 group.offers.map(offer => el('a', {class: 'badge', href: offer.url, target: '_blank', rel: 'noopener noreferrer'},
                     icon('external'), offer.label)))),
-        gallery(group.images),
+        gallery(group.images, group.spareImages ?? []),
         factsCard(summary),
         tabs,
         panel,
@@ -110,6 +112,32 @@ function view(group, map) {
         el('p', {class: 'hint'}, `Strefa: ${summary.zoneReason ?? '—'}. Pierwszy raz widziane ${formatDateTime(summary.firstSeenAt)}.`));
     select(0);
     return result;
+}
+
+/**
+ * A button for a yes/no state of the place that only changes its look: the window stays open, so a click again
+ * undoes it. The list behind reloads after each change.
+ */
+function toggleButton(initial, icons, labels, onClass, save) {
+    let on = initial;
+    const button = el('button', {type: 'button', class: 'secondary toggle'});
+    const show = () => {
+        button.classList.toggle(onClass, on);
+        replaceChildren(button, icon(icons[Number(on)]), labels[Number(on)]);
+    };
+    button.addEventListener('click', async () => {
+        on = !on;
+        show();
+        try {
+            await save(on);
+            onChange();
+        } catch (error) {
+            on = !on;
+            show();
+        }
+    });
+    show();
+    return button;
 }
 
 function factsCard(summary) {
@@ -136,21 +164,36 @@ function description(text) {
         : el('p', {}, block.lines.map((spans, index) => [index ? el('br') : null, line(spans)]))));
 }
 
-function gallery(images) {
-    if (!images.length) {
+function gallery(images, spareImages) {
+    const spares = [...spareImages];
+    const shown = images.length ? images : spares.splice(0, spares.length);
+    if (!shown.length) {
         return el('p', {class: 'empty'}, 'Brak zdjęć.');
     }
-    const main = el('img', {class: 'gallery-main', src: images[0], alt: '', referrerpolicy: 'no-referrer'});
     const thumbs = el('div', {class: 'gallery-thumbs'});
-    const show = index => {
-        main.src = images[index];
-        [...thumbs.children].forEach((thumb, thumbIndex) => thumb.classList.toggle('active', thumbIndex === index));
+    const main = el('img', {class: 'gallery-main', src: shown[0], alt: '', referrerpolicy: 'no-referrer'});
+    const show = thumb => {
+        main.src = thumb.src;
+        [...thumbs.children].forEach(other => other.classList.toggle('active', other === thumb));
     };
-    images.forEach((url, index) => thumbs.append(el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
-        class: index === 0 ? 'active' : '', onclick: () => show(index), onerror: event => event.target.remove()})));
+    // The big photo follows its thumbnail when that one is replaced by a spare (or removed)
+    const handlers = photoHandlers(spares, image => {
+        const active = image.isConnected && image.classList.contains('active') ? image
+            : thumbs.querySelector('img.active') ?? thumbs.firstElementChild;
+        if (active) {
+            show(active);
+        } else {
+            main.remove();
+        }
+    });
+    shown.forEach((url, index) => thumbs.append(el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+        class: index === 0 ? 'active' : '', onclick: event => show(event.target), ...handlers})));
     main.addEventListener('click', () => {
-        const active = [...thumbs.children].findIndex(thumb => thumb.classList.contains('active'));
-        show((active + 1) % thumbs.children.length);
+        const children = [...thumbs.children];
+        const active = children.findIndex(thumb => thumb.classList.contains('active'));
+        if (children.length) {
+            show(children[(active + 1) % children.length]);
+        }
     });
     return el('div', {}, main, thumbs);
 }
@@ -176,7 +219,7 @@ function offerPanel(summary, offer, canSplit) {
         canSplit ? el('div', {class: 'actions'}, el('button', {type: 'button', class: 'secondary', onclick: async () => {
             await splitOffer(summary.id, offer.id);
             onChange();
-            openDialog(summary.id);
+            openDialog(summary.id, true);
         }}, `To inne miejsce — wydziel ofertę z ${offer.label}`)) : null);
 }
 

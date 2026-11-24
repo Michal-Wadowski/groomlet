@@ -13,7 +13,7 @@ const STATUS_REFRESH_WHILE_RUNNING_MS = 5 * 1000;
 const VIEWS = {
     offers: {view: offers, label: 'Oferty', icon: 'list', selection: 'active'},
     favorites: {view: offers, label: 'Ulubione', icon: 'star', selection: 'favorites'},
-    dismissed: {view: offers, label: 'Odrzucone', icon: 'thumbsDown', selection: 'dismissed'},
+    dismissed: {view: offers, label: 'Usunięte', icon: 'trash', selection: 'dismissed'},
     outside: {view: offers, label: 'Poza strefą', icon: 'compass', selection: 'outside'},
     ended: {view: offers, label: 'Zakończone', icon: 'archive', selection: 'ended'},
     status: {view: status, label: 'Status', icon: 'pulse'},
@@ -54,16 +54,17 @@ function renderTabs(current) {
     }, icon(entry.icon), entry.label)));
 }
 
+/** The place's window first, so a place opened in a new tab shows at once; the list fills in behind it. */
 async function render() {
     const current = route();
+    if (current.offer) {
+        detail.openDialog(decodeURIComponent(current.offer));
+    }
     renderTabs(current.name);
     const entry = VIEWS[current.name];
     await entry.view.render(document.getElementById('content'), {
         selection: entry.selection, parameters: current.parameters, status: lastStatus, refreshStatus,
     });
-    if (current.offer) {
-        detail.openDialog(decodeURIComponent(current.offer));
-    }
 }
 
 function renderStatus(statusView) {
@@ -102,4 +103,8 @@ export async function refreshStatus() {
 
 detail.setUpDialog(() => render());
 window.addEventListener('hashchange', render);
+const opened = route().offer;
+if (opened) {
+    detail.openDialog(decodeURIComponent(opened));
+}
 refreshStatus().then(render);

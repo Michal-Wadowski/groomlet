@@ -1,5 +1,6 @@
 package ddns.wadosm.groomlet.api;
 
+import ddns.wadosm.groomlet.crawl.CrawlService;
 import ddns.wadosm.groomlet.enrich.OfferFacts;
 import ddns.wadosm.groomlet.group.GroupFilter;
 import ddns.wadosm.groomlet.group.GroupService;
@@ -7,6 +8,7 @@ import ddns.wadosm.groomlet.group.GroupViews;
 import ddns.wadosm.groomlet.offer.OfferGroup;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
@@ -19,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,9 +31,11 @@ import java.util.stream.Collectors;
 public class GroupsController {
 
     private static final String NOT_FOUND = "Nie ma takiej oferty (odśwież listę).";
+    private static final String CRAWL_RUNNING = "Wyszukiwanie trwa, spróbuj po jego końcu.";
 
     private final GroupViews views;
     private final GroupService groups;
+    private final CrawlService crawl;
 
     @Serdeable
     public record Toggle(boolean on) {
@@ -80,6 +85,19 @@ public class GroupsController {
     @Post("/{id}/favorite")
     public HttpResponse<?> favorite(@PathVariable String id, @Body Toggle toggle) {
         return found(groups.favorite(id, toggle.on()).map(OfferGroup::id));
+    }
+
+    /** Reads the place's offer pages again now (after an adapter fix); the place keeps its id. */
+    @Post("/{id}/refresh")
+    public HttpResponse<?> refresh(@PathVariable String id) {
+        GroupService.Snapshot snapshot = groups.snapshot();
+        Optional<OfferGroup> group = snapshot.groups().stream().filter(candidate -> candidate.id().equals(id)).findFirst();
+        if (group.isEmpty()) {
+            return HttpResponse.notFound(new Problem(NOT_FOUND));
+        }
+        return crawl.refresh(snapshot.members(group.get()))
+                .<HttpResponse<?>>map(read -> HttpResponse.ok(Map.of("read", read)))
+                .orElseGet(() -> HttpResponse.status(HttpStatus.CONFLICT).body(new Problem(CRAWL_RUNNING)));
     }
 
     @Post("/{id}/dismiss")

@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 
 class CrawlServiceTest {
 
+    private static final String PHOTO = "https://img/new";
+
     private static final Instant NOW = Instant.parse("2026-11-15T10:00:00Z");
     private static final Geo SLUZEW = new Geo(52.1734, 21.0251, true);
     private static final Geo FAR_AWAY = new Geo(52.2297, 21.0122, true);
@@ -132,6 +134,31 @@ class CrawlServiceTest {
 
         assertThat(adapter.detailCalls).containsExactly("1");
         assertThat(offers.find("fake:1").orElseThrow().listing().description()).isEqualTo("Opis");
+    }
+
+    @Test
+    void knownOfferWithoutPhotosIsOpenedAgain() {
+        adapter.results.add(listed("1", 40.0));
+        adapter.details.put("1", listed("1", 40.0).withGeo(SLUZEW).withComplete(true).withImages(List.of()));
+        crawl.crawlSource(adapter);
+        adapter.details.put("1", listed("1", 40.0).withGeo(SLUZEW).withComplete(true).withImages(List.of(PHOTO)));
+
+        crawl.crawlSource(adapter);
+
+        assertThat(adapter.detailCalls).containsExactly("1", "1");
+        assertThat(offers.find("fake:1").orElseThrow().listing().images()).containsExactly(PHOTO);
+    }
+
+    @Test
+    void refreshReadsTheStoredOffersPageAgain() {
+        adapter.results.add(listed("1", 40.0));
+        adapter.details.put("1", listed("1", 40.0).withGeo(SLUZEW).withComplete(true).withDescription("Krótki"));
+        crawl.crawlSource(adapter);
+        adapter.details.put("1", listed("1", 40.0).withGeo(SLUZEW).withComplete(true).withDescription("Pełny opis"));
+
+        assertThat(crawl.refresh(List.of(offers.find("fake:1").orElseThrow()))).contains(1);
+
+        assertThat(offers.find("fake:1").orElseThrow().listing().description()).isEqualTo("Pełny opis");
     }
 
     @Test

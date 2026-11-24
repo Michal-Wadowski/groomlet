@@ -137,6 +137,41 @@ public class CrawlService {
         return runs;
     }
 
+    /**
+     * Reads these offers' pages again now, whatever is stored (after an adapter fix); not while a run is in progress.
+     *
+     * @return the number of offers read, empty when a run is in progress
+     */
+    public Optional<Integer> refresh(List<Offer> stored) {
+        if (!running.compareAndSet(false, true)) {
+            return Optional.empty();
+        }
+        try {
+            Fetcher fetcher = fetchers.create();
+            Counters counters = new Counters();
+            Instant now = clock.instant();
+            int read = 0;
+            for (Offer offer : stored) {
+                Optional<SourceAdapter> adapter = adapters.stream().filter(candidate -> candidate.id().equals(offer.source())).findFirst();
+                if (adapter.isEmpty()) {
+                    continue;
+                }
+                DetailResult result = adapter.get().detail(fetcher, offer.listing());
+                if (result instanceof DetailResult.Found found) {
+                    Listing listing = found.listing().scope() == null ? found.listing().withScope(offer.listing().scope()) : found.listing();
+                    save(listing, Optional.of(offer), now, counters);
+                } else if (result instanceof DetailResult.Gone gone && offer.active()) {
+                    offers.save(offer.deactivated(gone.reason(), now));
+                }
+                read++;
+            }
+            log.info("Read {} offer pages again", read);
+            return Optional.of(read);
+        } finally {
+            running.set(false);
+        }
+    }
+
     public CrawlState crawlState() {
         return state.get(STATE_KEY, CrawlState.class).orElse(CrawlState.EMPTY);
     }
@@ -252,7 +287,9 @@ public class CrawlService {
         if (listing.complete()) {
             return false;
         }
-        return existing.map(offer -> !offer.listing().complete() || !Objects.equals(offer.listing().price(), listing.price()))
+        // No photos: the portal may have added some, or an older version of the adapter missed them (szybko, Otodom)
+        return existing.map(offer -> !offer.listing().complete() || !Objects.equals(offer.listing().price(), listing.price())
+                        || offer.listing().imageList().isEmpty())
                 .orElse(true);
     }
 

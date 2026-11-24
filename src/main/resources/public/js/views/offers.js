@@ -1,5 +1,5 @@
 import {fetchGroups, mergeGroups, setDismissed, setFavorite} from '../api.js';
-import {el, empty, errorBox, replaceChildren} from '../dom.js';
+import {el, empty, errorBox, replaceChildren, photoHandlers} from '../dom.js';
 import {factChips, formatAge, formatArea, formatLocation, formatPrice, formatRate, USE_LABELS} from '../format.js';
 import {icon} from '../icons.js';
 import {replaceParameters} from '../app.js';
@@ -20,7 +20,7 @@ const SORTS = {newest: 'Najnowsze', price: 'Najtańsze', area: 'Najmniejsze', 'p
 const EMPTY_MESSAGES = {
     active: 'Brak ofert dla tych filtrów.',
     favorites: 'Brak ulubionych. Gwiazdka na ofercie dodaje ją tutaj.',
-    dismissed: 'Nic nie odrzucono.',
+    dismissed: 'Nic nie usunięto.',
     outside: 'Brak ofert poza strefą.',
     ended: 'Brak zakończonych ofert.',
 };
@@ -155,10 +155,30 @@ async function load(list, count, selection, parameters) {
     try {
         const groups = await fetchGroups(query.toString());
         count.textContent = `${groups.length} ${plural(groups.length)}`;
-        replaceChildren(list, groups.length ? groups.map(group => card(group, selection, list, count, parameters))
+        replaceChildren(list, groups.length ? groups.map(group => card(group, selection, list, count))
             : empty(EMPTY_MESSAGES[selection]));
     } catch (error) {
         replaceChildren(list, errorBox(error));
+    }
+}
+
+function favoriteTitle(on) {
+    return on ? 'Usuń z ulubionych' : 'Dodaj do ulubionych';
+}
+
+/** Shows the new state at once; the server call follows. */
+export function showFavorite(button, on) {
+    button.classList.toggle('on', on);
+    button.title = favoriteTitle(on);
+    button.setAttribute('aria-label', button.title);
+    button.querySelector('.icon').replaceWith(icon(on ? 'starFilled' : 'star'));
+}
+
+function updateCount(list, count, selection) {
+    const shown = list.querySelectorAll('.offer-card').length;
+    count.textContent = `${shown} ${plural(shown)}`;
+    if (!shown) {
+        replaceChildren(list, empty(EMPTY_MESSAGES[selection]));
     }
 }
 
@@ -197,16 +217,17 @@ function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
 
-function card(group, selection, list, count, parameters) {
-    const reload = () => load(list, count, selection, parameters);
+function card(group, selection, list, count) {
     const action = (iconName, title, onclick, extraClass = '') => el('button', {type: 'button', class: `icon-button ${extraClass}`, title,
         'aria-label': title, onclick: async event => {
             event.stopPropagation();
-            await onclick();
+            await onclick(event.currentTarget);
         }}, icon(iconName));
-    const photos = group.images.length
-        ? group.images.map(url => el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
-            onerror: event => event.target.remove()}))
+    const spares = [...(group.spareImages ?? [])];
+    const shown = group.images.length ? group.images : spares.splice(0, spares.length);
+    const handlers = photoHandlers(spares);
+    const photos = shown.length
+        ? shown.map(url => el('img', {src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', ...handlers}))
         : [el('div', {class: 'no-photo'}, icon('photo'), ' brak zdjęć')];
     const href = offerHref(group.id);
     // Real links, so a middle click or Ctrl/Cmd+click opens the place in a new tab; a plain click opens the window here
@@ -224,10 +245,16 @@ function card(group, selection, list, count, parameters) {
             }},
         el('a', {class: 'strip', href, onclick: openHere}, photos),
         group.imageCount > 1 ? el('span', {class: 'photo-count'}, `${group.imageCount} zdjęć`) : null,
-        el('div', {class: 'card-actions'},
-            action(group.favorite ? 'starFilled' : 'star', group.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', async () => {
-                await setFavorite(group.id, !group.favorite);
-                await reload();
+        el('div', {class: 'card-actions left'},
+            action(group.favorite ? 'starFilled' : 'star', favoriteTitle(group.favorite), async button => {
+                group.favorite = !group.favorite;
+                showFavorite(button, group.favorite);
+                try {
+                    await setFavorite(group.id, group.favorite);
+                } catch (error) {
+                    group.favorite = !group.favorite;
+                    showFavorite(button, group.favorite);
+                }
             }, group.favorite ? 'on' : ''),
             action('link', mergeSource ? 'Połącz z zaznaczoną' : 'Połącz z inną ofertą (to samo miejsce)', async () => {
                 if (!mergeSource) {
@@ -240,16 +267,21 @@ function card(group, selection, list, count, parameters) {
                     mergeSource = null;
                 }
                 await rerender();
-            }),
-            group.dismissed
-                ? action('undo', 'Przywróć', async () => {
-                    await setDismissed(group.id, false);
-                    await reload();
-                })
-                : action('thumbsDown', 'Odrzuć', async () => {
-                    await setDismissed(group.id, true);
-                    await reload();
-                }, 'danger-hover')),
+            })),
+        el('div', {class: 'card-actions right'},
+            // Restoring in the "removed" view takes the place out of that view too
+            action(group.dismissed ? 'undo' : 'trash', group.dismissed ? 'Przywróć' : 'Usuń', async button => {
+                const article = button.closest('.offer-card');
+                const next = article.nextSibling;
+                article.remove();
+                updateCount(list, count, selection);
+                try {
+                    await setDismissed(group.id, !group.dismissed);
+                } catch (error) {
+                    list.insertBefore(article, next);
+                    updateCount(list, count, selection);
+                }
+            }, group.dismissed ? '' : 'danger-hover')),
         el('div', {class: 'offer-body'},
             el('div', {class: 'offer-figures'},
                 el('span', {class: 'offer-price'}, formatPrice(group.price), group.priceMax ? ` – ${formatPrice(group.priceMax)}` : ''),

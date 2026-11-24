@@ -70,6 +70,7 @@ public class GroupViews {
                           @Nullable Double pricePerM2,
                           @Nullable String address,
                           List<String> images,
+                          List<String> spareImages,
                           int imageCount,
                           List<SourceLink> sources,
                           Instant publishedAt,
@@ -113,7 +114,7 @@ public class GroupViews {
     }
 
     @Serdeable
-    public record Detail(Summary summary, List<String> images, List<OfferView> offers, @Nullable Geo geo) {
+    public record Detail(Summary summary, List<String> images, List<String> spareImages, List<OfferView> offers, @Nullable Geo geo) {
     }
 
     public List<Summary> list(GroupFilter filter) {
@@ -142,7 +143,8 @@ public class GroupViews {
             List<Offer> members = ordered(snapshot.members(group));
             Geo geo = members.stream().map(offer -> offer.listing().geo()).filter(Objects::nonNull)
                     .max(Comparator.comparing(Geo::precise)).orElse(null);
-            return new Detail(summary(group, members, read), pooledImages(members, DETAIL_IMAGES),
+            Photos photos = pooledImages(members, DETAIL_IMAGES);
+            return new Detail(summary(group, members, read), photos.shown(), photos.spare(),
                     members.stream().map(offer -> offerView(offer, read.get(offer.id()))).toList(), geo);
         });
     }
@@ -210,7 +212,8 @@ public class GroupViews {
         Double priceMax = prices.stream().max(Double::compare).filter(max -> price != null && max > price * (1 + PRICE_SPREAD)).orElse(null);
         Double area = ordered.stream().map(offer -> offer.listing().area()).filter(Objects::nonNull).findFirst().orElse(null);
         Instant firstSeen = members.stream().map(Offer::firstSeenAt).min(Comparator.naturalOrder()).orElseThrow();
-        List<String> pooled = pooledImages(ordered, DETAIL_IMAGES);
+        Photos photos = pooledImages(ordered, DETAIL_IMAGES);
+        List<String> pooled = photos.shown();
         return new Summary(
                 group.id(),
                 listing.title(),
@@ -221,6 +224,7 @@ public class GroupViews {
                 ordered.stream().map(offer -> offer.listing().address()).filter(address -> !Texts.isBlank(address))
                         .max(Comparator.comparingInt(String::length)).orElse(null),
                 pooled.stream().limit(LIST_IMAGES).toList(),
+                photos.spare().stream().limit(LIST_IMAGES).toList(),
                 pooled.size(),
                 ordered.stream().map(offer -> new SourceLink(offer.id(), offer.source(), labels.getOrDefault(offer.source(), offer.source()),
                         offer.listing().url(), offer.active(), offer.listing().price())).toList(),
@@ -270,21 +274,33 @@ public class GroupViews {
     }
 
     /**
-     * Photos of the richest offer, then of the other offers whose photos are different ones: the same agent's photos
-     * re-hosted by another portal (matching fingerprints, or no fingerprints at all) are not repeated.
+     * @param shown photos to show
+     * @param spare the same photos from other portals, shown in place of shown ones that no longer load (a portal
+     *              deletes photos of an ended offer, Morizon's thumbnail proxy fails)
      */
-    private static List<String> pooledImages(List<Offer> ordered, int limit) {
+    private record Photos(List<String> shown, List<String> spare) {
+    }
+
+    /**
+     * Photos of the richest offer, then of the other offers whose photos are different ones: the same agent's photos
+     * re-hosted by another portal (matching fingerprints, or no fingerprints at all) are not repeated, only kept spare.
+     */
+    private static Photos pooledImages(List<Offer> ordered, int limit) {
         Set<String> images = new LinkedHashSet<>();
+        Set<String> spare = new LinkedHashSet<>();
         List<Long> shown = new ArrayList<>();
         for (Offer offer : ordered) {
             boolean repeats = !images.isEmpty() && (offer.hashes().isEmpty() || offer.hashes().stream()
                     .anyMatch(hash -> shown.stream().anyMatch(other -> DifferenceHash.distance(hash, other) <= OfferSimilarity.SAME_PHOTO_BITS)));
-            if (!repeats) {
+            if (repeats) {
+                spare.addAll(offer.listing().imageList());
+            } else {
                 images.addAll(offer.listing().imageList());
                 shown.addAll(offer.hashes());
             }
         }
-        return images.stream().limit(limit).toList();
+        spare.removeAll(images);
+        return new Photos(images.stream().limit(limit).toList(), spare.stream().limit(limit).toList());
     }
 
     private OfferView offerView(Offer offer, @Nullable Enrichment enrichment) {

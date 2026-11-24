@@ -14,18 +14,21 @@ use, water, shop window, entrance and other facts that matter for a grooming sal
 
 | Tab | What it shows |
 |---|---|
-| Oferty | Active places in Mokotów and Ursynów, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order, district, MSI quarter, "only Służew/Ksawerów", and the facts read by the model: floor, current/former use, street entrance, shop window, water, WC, parking, step-free, not in a residential building. |
+| Oferty | Active places in Mokotów and Ursynów, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order, district, MSI quarter, "only Służew/Ksawerów", and the facts read from the descriptions: floor, current/former use, street entrance, shop window, water, WC, parking, step-free, not in a residential building. |
 | Ulubione | Places marked with the star, also after the offer ended. |
-| Odrzucone | Places dismissed with the thumbs-down; "Przywróć" brings one back. |
+| Usunięte | Places removed with the trash button; "Przywróć" brings one back. |
 | Poza strefą | Active offers in the area range that the range filter left out (another district, or a whole-Warsaw offer that does not say where it is), to check it. |
 | Zakończone | Places whose offers all ended. |
-| Status | Last and next run, result of every portal, "Szukaj teraz" (all portals or one), progress of the model's reading ("Odczytaj teraz"). |
+| Status | Last and next run, result of every portal, "Szukaj teraz" (all portals or one), progress of reading the descriptions ("Odczytaj teraz"). |
 
 - **A card** shows the location ("Mokotów › Stegny · ul. Bonifraterska", hover for the evidence), a "Służew/Ksawerów" badge
-  for the preferred part, and chips with the facts the model read (green yes, red no; "opis czeka…" until read).
+  for the preferred part, and chips with the facts read from the description (green yes, red no; "opis czeka…" until read).
 - **Click a card** for the window with all photos of all portals, each portal's own description and details (a tab per
   portal), the links, and a map with the zone circles.
-- **Star / thumbs-down** belong to the place, not to one portal's offer: a dismissed place stays dismissed when the same offer is
+- **Star and link** sit top left on a card, **trash** top right. The star turns yellow at once. The trash takes the
+  card off the list at once (to undo, open "Usunięte" or the place's window). In the window both are toggles: the star
+  turns yellow, the trash red ("Usunięte — przywróć"), and a second click undoes it.
+- **Star / trash** belong to the place, not to one portal's offer: a removed place stays removed when the same offer is
   re-published (it joins the old group), and a favourite is never deleted.
 - **Wrong grouping:** in the window, "To inne miejsce — wydziel ofertę" takes one portal's offer out. Two cards that
   are the same place: the link icon on one, then on the other.
@@ -99,8 +102,9 @@ reason on the Status page. Capture the new page as a fixture, fix the adapter an
 - Every hour ± 10 min, every portal (`groomlet.crawl.interval`, `jitter`). The job checks every 5 minutes whether a run is due.
 - Portals run in parallel. Each portal is read **one request at a time, 2–5 s apart**, with a browser's headers, at most
   150 offer pages per run. A 403 or 429 stops that portal's run; server errors are retried twice.
-- Search results first. An offer page is read only for a new offer, or when the price changed and the results lack
-  details. A run with nothing new is a handful of requests per portal.
+- Search results first. An offer page is read only for a new offer, when the price changed and the results lack
+  details, or when the stored offer has no photos. A run with nothing new is a handful of requests per portal.
+- After an adapter fix, `POST /api/groups/{id}/refresh` reads one place's offer pages again at once.
 - Offers outside the area range (25–60 m² kept, `groomlet.area-min/max`) are not opened when the list shows the area.
   Out-of-zone offers are kept (tab "Poza strefą") but their photos are not fingerprinted.
 - An offer missing from the results for 2 runs gets its page checked. 404/410, a redirect elsewhere, or an "ended" or
@@ -164,7 +168,8 @@ positions more than 800 m apart. Then any one of these makes them the same place
 
 A new offer joins the group of the most similar stored offer, ended ones included, so a re-published offer keeps the
 decision made on its place. The card shows the richest offer: active, complete, most photos. Photos of all portals are
-pooled without repeating the same agent's photos re-hosted by another portal. Every portal's description is kept and
+pooled without repeating the same agent's photos re-hosted by another portal; those copies are sent as spares, which
+the page shows in place of a photo that no longer loads (or Morizon's placeholder). Every portal's description is kept and
 shown in its own tab, so nothing has to be summarised.
 
 After changing the rules: Status → "Przelicz grupowanie" builds all groups again. Stars and dismissals stay; manual

@@ -242,12 +242,16 @@ textarea { width: 100%; font-family: ui-monospace, "SFMono-Regular", Menlo, mono
 .badge.notice { background: var(--warn-soft); color: #92400e; box-shadow: none; }
 .badge.zone-out { background: var(--danger-soft); color: #991b1b; box-shadow: none; }
 
-.card-actions { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; gap: 0.35rem; }
+.card-actions { position: absolute; top: 0.5rem; display: flex; gap: 0.35rem; }
+.card-actions.left { left: 0.5rem; }
+.card-actions.right { right: 0.5rem; }
 .icon-button { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%;
     background: rgb(255 255 255 / 92%); color: var(--soft); box-shadow: 0 2px 8px rgb(15 23 42 / 18%); }
 .icon-button .icon { width: 1.15rem; height: 1.15rem; }
 .icon-button.on { color: #f59e0b; }
 .icon-button.danger-hover:hover { color: var(--danger); }
+button.toggle.on .icon { color: #f59e0b; }
+button.toggle.removed .icon { color: var(--danger); }
 
 /* ---------- Offer detail ---------- */
 .detail-head { display: grid; gap: 0.3rem; margin-bottom: 0.8rem; }

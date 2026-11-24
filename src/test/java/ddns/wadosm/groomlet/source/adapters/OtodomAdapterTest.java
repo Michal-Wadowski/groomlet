@@ -56,6 +56,18 @@ class OtodomAdapterTest {
     }
 
     @Test
+    void photosOfNewerOfferPagesComeFromTheirUrl() {
+        Listing listed = Listing.builder().source("otodom").externalId("68648445").active(true)
+                .url("https://www.otodom.pl/pl/oferta/co-working-space-przy-metro-wilanowska-mokotow-ID4E2AZ").build();
+        Fixtures.FakeFetcher fetcher = new Fixtures.FakeFetcher().on("/oferta/", Fixtures.page("otodom-detail-url-images.html", listed.url()));
+
+        DetailResult result = adapter.detail(fetcher, listed);
+
+        assertThat(result).isInstanceOfSatisfying(DetailResult.Found.class, found -> assertThat(found.listing().images())
+                .hasSize(12).allMatch(url -> url.startsWith("https://ireland.apollo.olxcdn.com/")));
+    }
+
+    @Test
     void removedOfferIsGone() {
         Listing listed = adapter.search(new Fixtures.FakeFetcher().on("otodom.pl/pl/wyniki", "otodom-list.html"), SearchScope.MOKOTOW).getFirst();
 
