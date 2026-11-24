@@ -16,3 +16,6 @@ build/
 
 # Local secrets
 .groomlet/
+
+# Manual tests of the local LLM, not used by the app
+llm-test/
