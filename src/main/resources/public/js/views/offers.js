@@ -1,22 +1,18 @@
 import {fetchGroups, mergeGroups, setDismissed, setFavorite} from '../api.js';
 import {el, empty, errorBox, replaceChildren, photoHandlers} from '../dom.js';
-import {factChips, formatAge, formatArea, formatLocation, formatPrice, formatRate, USE_LABELS} from '../format.js';
+import {FACETS, factChips, formatAge, formatArea, formatLocation, formatPrice, formatRate, hiddenParameter, hiddenValues, UNKNOWN_LABEL,
+    UNKNOWN_VALUE} from '../format.js';
 import {icon} from '../icons.js';
 import {replaceParameters} from '../app.js';
 import {openDialog} from './detail.js';
 
 /** The salon needs 30-50 m²; applied when the list is opened without filters. */
 const DEFAULT_FILTERS = {areaMin: '30', areaMax: '50'};
-const FILTER_NAMES = ['q', 'areaMin', 'areaMax', 'priceMin', 'priceMax', 'source', 'sort', 'district', 'quarter', 'core', 'maxFloor', 'use',
-    'features'];
-const FLOORS = {'': 'Dowolne piętro', '-1': 'Suterena', '0': 'Parter', '1': 'Do 1. piętra'};
-/** Facts read from the descriptions that a place must have; the API names (GroupFilter.Feature). */
-const FEATURES = {
-    'street-entrance': 'wejście od ulicy', 'shop-window': 'witryna', water: 'woda', toilet: 'WC', parking: 'parking',
-    'no-steps': 'bez schodów', 'not-residential': 'nie w bloku',
-};
+const FILTER_NAMES = ['q', 'areaMin', 'areaMax', 'priceMin', 'priceMax', 'sort', 'exc', 'rest'];
 const SEARCH_DELAY_MS = 300;
-const SORTS = {newest: 'Najnowsze', price: 'Najtańsze', area: 'Najmniejsze', 'price-per-m2': 'Najtańsze za m²'};
+const SORTS = {newest: 'Najnowsze', grooming: 'Najlepsze dla groomera', price: 'Najtańsze', area: 'Najmniejsze', 'price-per-m2': 'Najtańsze za m²'};
+/** Remembers whether the filter panel is open; a convenience, so failures are ignored. */
+const PANEL_KEY = 'groomlet.filtersOpen';
 const EMPTY_MESSAGES = {
     active: 'Brak ofert dla tych filtrów.',
     favorites: 'Brak ulubionych. Gwiazdka na ofercie dodaje ją tutaj.',
@@ -35,7 +31,7 @@ function rerender() {
 
 export async function render(container, options) {
     current = {container, options};
-    const {selection, parameters, status} = options;
+    const {selection, parameters} = options;
     if (![...parameters.keys()].length && selection === 'active') {
         Object.entries(DEFAULT_FILTERS).forEach(([name, value]) => parameters.set(name, value));
         replaceParameters(parameters);
@@ -59,23 +55,12 @@ export async function render(container, options) {
             el('div', {class: 'filters'},
                 el('input', {type: 'search', class: 'search', placeholder: 'Szukaj w opisach (np. witryna, parter)',
                     value: parameters.get('q') ?? '', oninput: event => changed('q', event.target.value.trim())}),
-                select('sort', SORTS, parameters, changed),
-                sourceSelect(status, parameters, changed)),
+                select('sort', SORTS, parameters, changed)),
             el('div', {class: 'filters'},
                 range('Metraż', 'areaMin', 'areaMax', 'm²', parameters, changed),
                 range('Cena', 'priceMin', 'priceMax', 'zł', parameters, changed),
                 count),
-            el('div', {class: 'filters'},
-                districtSelect(status, parameters, changed),
-                quarterSelect(status, parameters, changed),
-                checkbox('core', 'Tylko Służew/Ksawerów', parameters, changed)),
-            el('div', {class: 'filters'},
-                plainSelect('maxFloor', 'Piętro', FLOORS, parameters, changed),
-                plainSelect('use', 'Przeznaczenie', {'': 'Dowolne przeznaczenie',
-                    ...Object.fromEntries(Object.entries(USE_LABELS).map(([key, label]) => [key.toLowerCase(), label]))}, parameters, changed),
-                featureChecks(parameters, changed),
-                el('span', {class: 'hint', title: 'Piętro, przeznaczenie i cechy są odczytywane z opisów regułami (słowa kluczowe), '
-                        + 'nie zawsze bezbłędnie. Filtr pokazuje tylko miejsca, których opis to podaje.'}, '(z opisu)'))),
+            facetPanel(parameters, changed)),
         mergeSource ? el('div', {class: 'banner banner-info'}, icon('link'),
             el('span', {}, 'Wybierz drugą ofertę (ikona łącza), aby połączyć je w jedno miejsce.'),
             el('a', {href: '#', onclick: event => {
@@ -94,59 +79,88 @@ function range(label, minName, maxName, unit, parameters, changed) {
     return el('span', {class: 'range-field'}, label, input(minName), '–', input(maxName), unit);
 }
 
-function plainSelect(name, label, options, parameters, changed) {
-    return el('select', {'aria-label': label, onchange: event => changed(name, event.target.value)},
-        Object.entries(options).map(([value, text]) => el('option', {value, selected: (parameters.get(name) ?? '') === value}, text)));
-}
-
-function districtSelect(status, parameters, changed) {
-    const districts = status?.districts ?? [];
-    return el('select', {'aria-label': 'Dzielnica', onchange: event => {
-            parameters.delete('quarter');
-            changed('district', event.target.value);
-            rerender();
-        }},
-        el('option', {value: ''}, 'Mokotów i Ursynów'),
-        districts.map(district => el('option', {value: district.name, selected: parameters.get('district') === district.name}, district.name)));
-}
-
-function quarterSelect(status, parameters, changed) {
-    const chosen = parameters.get('district');
-    const districts = (status?.districts ?? []).filter(district => !chosen || district.name === chosen);
-    return el('select', {'aria-label': 'Osiedle (obszar MSI)', onchange: event => changed('quarter', event.target.value)},
-        el('option', {value: ''}, 'Każde osiedle'),
-        districts.map(district => el('optgroup', {label: district.name}, district.quarters.map(quarter =>
-            el('option', {value: quarter, selected: parameters.get('quarter') === quarter}, quarter)))));
-}
-
-function checkbox(name, label, parameters, changed) {
-    return el('label', {class: 'check'}, el('input', {type: 'checkbox', checked: parameters.get(name) === 'true',
-        onchange: event => changed(name, event.target.checked ? 'true' : '')}), label);
-}
-
-function featureChecks(parameters, changed) {
-    const selected = new Set((parameters.get('features') ?? '').split(',').filter(Boolean));
-    return Object.entries(FEATURES).map(([value, label]) => el('label', {class: 'check'},
-        el('input', {type: 'checkbox', checked: selected.has(value), onchange: event => {
-            if (event.target.checked) {
-                selected.add(value);
-            } else {
-                selected.delete(value);
-            }
-            changed('features', [...selected].join(','));
-        }}), label));
-}
-
 function select(name, options, parameters, changed) {
     return el('select', {'aria-label': 'Sortowanie', onchange: event => changed(name, event.target.value === 'newest' ? '' : event.target.value)},
         Object.entries(options).map(([value, text]) => el('option', {value, selected: (parameters.get(name) ?? 'newest') === value}, text)));
 }
 
-function sourceSelect(status, parameters, changed) {
-    const sources = status?.sources ?? [];
-    return el('select', {'aria-label': 'Portal', onchange: event => changed('source', event.target.value)},
-        el('option', {value: ''}, 'Wszystkie portale'),
-        sources.map(source => el('option', {value: source.id, selected: parameters.get('source') === source.id}, source.label)));
+/**
+ * "Filtry (n)" with the hidden values beside it, and the panel of all facets: every value is shown until tapped, a tap
+ * hides the places that state it, and the last chip of a row ("nie podano") hides the places whose ad does not say.
+ */
+function facetPanel(parameters, changed) {
+    const hidden = hiddenValues(parameters.get('exc'));
+    const summary = el('div', {class: 'chip-summary'});
+    const toggle = el('button', {type: 'button', class: 'secondary filters-toggle'});
+    const panel = el('div', {class: 'facet-panel'});
+    let open = false;
+    try {
+        open = localStorage.getItem(PANEL_KEY) === 'true';
+    } catch (error) {
+        open = false;
+    }
+    const label = key => {
+        const [name, value] = key.split(':');
+        const facet = FACETS.find(candidate => candidate.name === name);
+        return facet ? `${facet.label}: ${value === UNKNOWN_VALUE ? UNKNOWN_LABEL : facet.values[value] ?? value}` : key;
+    };
+    const flip = key => {
+        if (hidden.has(key)) {
+            hidden.delete(key);
+        } else {
+            hidden.add(key);
+        }
+        changed('exc', hiddenParameter(hidden));
+        show();
+    };
+    const show = () => {
+        toggle.textContent = `Filtry${hidden.size ? ` (${hidden.size})` : ''} ${open ? '▴' : '▾'}`;
+        panel.hidden = !open;
+        replaceChildren(summary, [...hidden].map(key => el('button', {type: 'button', class: 'chip off', title: 'Pokaż znowu',
+            onclick: () => flip(key)}, `bez: ${label(key)} ×`)));
+        panel.querySelectorAll('.chip[data-key]').forEach(chip => {
+            const off = hidden.has(chip.dataset.key);
+            chip.classList.toggle('off', off);
+            chip.setAttribute('aria-pressed', String(!off));
+        });
+    };
+    toggle.addEventListener('click', () => {
+        open = !open;
+        try {
+            localStorage.setItem(PANEL_KEY, String(open));
+        } catch (error) {
+            // Not remembered, still works
+        }
+        show();
+    });
+    const chip = (key, text, extraClass = '') => el('button', {type: 'button', class: `chip ${extraClass}`.trim(), 'data-key': key,
+        onclick: () => flip(key)}, text);
+    replaceChildren(panel, FACETS.map(facet => el('div', {class: 'facet-row'},
+            el('span', {class: 'facet-label'}, facet.label),
+            el('div', {class: 'facet-chips'},
+                Object.entries(facet.values).map(([value, text]) => chip(`${facet.name}:${value}`, text)),
+                chip(`${facet.name}:${UNKNOWN_VALUE}`, UNKNOWN_LABEL, 'unknown')))),
+        el('p', {class: 'hint'}, 'Dotknij, żeby ukryć oferty z tą cechą; drugie dotknięcie pokazuje je znowu. „nie podano”: oferty, które o '
+            + 'tym nie piszą. Cechy odczytane z opisów regułami.'));
+    show();
+    return el('div', {class: 'facets'}, el('div', {class: 'filters'}, toggle, summary), restSwitch(parameters, changed), panel);
+}
+
+/** "Pasujące" lists what the filters leave, "Reszta" everything else they drop (within the area, price and search). */
+function restSwitch(parameters, changed) {
+    const buttons = {};
+    const pick = rest => {
+        Object.entries(buttons).forEach(([name, button]) => {
+            button.classList.toggle('active', name === String(rest));
+            button.setAttribute('aria-pressed', String(name === String(rest)));
+        });
+        changed('rest', rest ? 'true' : '');
+    };
+    buttons.false = el('button', {type: 'button', class: 'segment', onclick: () => pick(false)}, 'Pasujące');
+    buttons.true = el('button', {type: 'button', class: 'segment', onclick: () => pick(true)}, 'Reszta');
+    const rest = parameters.get('rest') === 'true';
+    Object.entries(buttons).forEach(([name, button]) => button.classList.toggle('active', name === String(rest)));
+    return el('div', {class: 'segments', role: 'group', 'aria-label': 'Pasujące do filtrów albo reszta'}, buttons.false, buttons.true);
 }
 
 async function load(list, count, selection, parameters) {
@@ -207,6 +221,12 @@ function factLine(group) {
     }
     return el('div', {class: 'offer-facts', title: 'Odczytane z opisu regułami; może się mylić.'},
         chips.map(chip => el('span', {class: `fact${chip.positive === true ? ' yes' : chip.positive === false ? ' no' : ''}`}, chip.text)));
+}
+
+/** How well the place suits a groomer (GroomingFit on the server), when positive. */
+export function fitBadge(score) {
+    return score > 0 ? el('span', {class: 'badge fit', title: 'Punkty dopasowania pod salon groomerski: woda, prysznic, płytki, wcześniej zwierzęta lub fryzjer; minus za brak wody, biuro, piętro >1'},
+        `dopasowanie +${score}`) : null;
 }
 
 export function offerHref(id) {
@@ -293,6 +313,7 @@ function card(group, selection, list, count) {
             factLine(group),
             el('div', {class: 'offer-meta'},
                 group.isNew ? el('span', {class: 'badge new'}, 'nowe') : null,
+                fitBadge(group.groomingScore),
                 group.kind === 'NOTICE' ? el('span', {class: 'badge notice'}, 'ogłoszenie miejskie') : null,
                 !group.inZone ? el('span', {class: 'badge zone-out'}, group.zoneReason ?? 'poza strefą') : null,
                 group.sources.map(source => el('a', {class: `badge${source.active ? '' : ' ended'}`, href: source.url, target: '_blank',

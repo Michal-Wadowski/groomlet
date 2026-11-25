@@ -32,7 +32,8 @@ final class OfferText {
     private static final int MIN_BOILERPLATE_PLACES = 3;
     /** A sentence with one of these may be a fact repeated across the units of one building: never boilerplate. */
     private static final Pattern FACT_WORDS = Pattern.compile("\\b(witryn|wod[aeyz]?\\b|umywal|kanaliz|odplyw|wc\\b|toalet|lazien|klimaty|wentyl|"
-            + "parking|postoj|pietr|parter|suteren|wejsc|schod|blok|kamienic|mieszkal|zwierz|psy\\b|psow|prysznic)");
+            + "parking|postoj|pietr|parter|suteren|wejsc|schod|blok|kamienic|mieszkal|zwierz|psy\\b|psow|prysznic|ogrzew|grzew|bojler|"
+            + "plytk|gres|terakot|wykladzin|parkiet|panel|klimaty|groom)");
     private static final List<Pattern> NEVER_FACTS = Arrays.stream(new String[]{
                     "(\\+48[\\s-]?)?\\d{3}[\\s-]?\\d{3}[\\s-]?\\d{3}", "\\S+@\\S+\\.\\S+", "https?://\\S+|www\\.\\S+", "poka[zż] telefon", "\\{#\\w+\\}"})
             .map(pattern -> Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE))
@@ -47,6 +48,8 @@ final class OfferText {
     private static final String LINE_TRIM = " -–*";
     private static final String EXTRA_TRIM = " |*:";
     private static final int MIN_LINE = 4;
+    /** A longer line that starts like noise ("Czynsz 4200 zł, parking w cenie, ogrzewanie gazowe") also says facts. */
+    private static final int MAX_NOISE_LINE = 80;
     private static final int MIN_BULLET_WORDS = 2;
     private static final List<String> BULLETS = List.of("* ", "- ");
 
@@ -102,7 +105,7 @@ final class OfferText {
                 .map(paragraph -> sentences(paragraph).stream().filter(sentence -> !boilerplate.contains(Texts.normalize(sentence)))
                         .collect(Collectors.joining(" ")))
                 .map(line -> trim(withoutNeverFacts(line), LINE_TRIM))
-                .filter(line -> !line.isEmpty() && !NOISE_LINES.matcher(line).lookingAt())
+                .filter(line -> !line.isEmpty() && (line.length() > MAX_NOISE_LINE || !NOISE_LINES.matcher(line).lookingAt()))
                 .collect(Collectors.joining("\n"));
     }
 

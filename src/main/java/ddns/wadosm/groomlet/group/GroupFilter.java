@@ -3,59 +3,60 @@ package ddns.wadosm.groomlet.group;
 import ddns.wadosm.groomlet.enrich.OfferFacts;
 import io.micronaut.core.annotation.Nullable;
 
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
- * @param view   which groups: {@link View}
- * @param query    words that must all appear in the title, address or description (diacritics ignored)
- * @param district only places that may be in this district
- * @param quarter  only places in this MSI quarter
- * @param coreOnly only places in Służew/Ksawerów
- * @param maxFloor only places known to be at most on this floor (0: ground floor, -1: basement)
- * @param use      only places whose current or former use is this
- * @param features only places known to have all of these
+ * @param view    which groups: {@link View}
+ * @param query   words that must all appear in the title, address or description (diacritics ignored)
+ * @param include per facet, values one of which a place must have ("must have")
+ * @param exclude per facet, values a place must not have ("rule out"); {@value #UNKNOWN} rules out the places whose ad
+ *                does not state that facet
+ * @param rest    the other way round: only the places the facet filters drop (to check what they leave out)
  */
 public record GroupFilter(View view,
                           @Nullable Double areaMin,
                           @Nullable Double areaMax,
                           @Nullable Double priceMin,
                           @Nullable Double priceMax,
-                          @Nullable String source,
                           @Nullable String query,
                           Sort sort,
-                          @Nullable String district,
-                          @Nullable String quarter,
-                          boolean coreOnly,
-                          @Nullable Integer maxFloor,
-                          @Nullable OfferFacts.Use use,
-                          Set<Feature> features) {
+                          Map<Facet, Set<String>> include,
+                          Map<Facet, Set<String>> exclude,
+                          boolean rest) {
 
-    public GroupFilter(View view, Double areaMin, Double areaMax, Double priceMin, Double priceMax, String source, String query, Sort sort) {
-        this(view, areaMin, areaMax, priceMin, priceMax, source, query, sort, null, null, false, null, null, Set.of());
+    /** The value of a facet an ad does not state, for {@link #exclude}. */
+    public static final String UNKNOWN = "unknown";
+
+    public GroupFilter(View view, Double areaMin, Double areaMax, Double priceMin, Double priceMax, String query, Sort sort) {
+        this(view, areaMin, areaMax, priceMin, priceMax, query, sort, Map.of(), Map.of(), false);
+    }
+
+    /** Whether the place is listed: it matches the facets, or with {@link #rest} it does not. */
+    public boolean lists(@Nullable OfferFacts facts) {
+        return matches(facts) != rest;
     }
 
     /**
-     * Facts read by the language model that a place must have (known and "yes").
+     * A place whose ad does not state a facet passes it, unless {@value #UNKNOWN} is ruled out for it. A stated value
+     * drops it when ruled out, or when the facet has values to have and this is none of them.
      */
-    public enum Feature {
-        STREET_ENTRANCE(OfferFacts::streetEntrance),
-        SHOP_WINDOW(OfferFacts::shopWindow),
-        WATER(OfferFacts::water),
-        TOILET(OfferFacts::toilet),
-        PARKING(OfferFacts::parking),
-        NO_STEPS(OfferFacts::noSteps),
-        NOT_RESIDENTIAL(facts -> facts.residential() == null ? null : !facts.residential());
-
-        private final Function<OfferFacts, Boolean> value;
-
-        Feature(Function<OfferFacts, Boolean> value) {
-            this.value = value;
+    public boolean matches(@Nullable OfferFacts facts) {
+        for (Facet facet : Facet.values()) {
+            Set<String> values = facet.valuesOf(facts);
+            Set<String> unwanted = exclude.getOrDefault(facet, Set.of());
+            if (values.isEmpty()) {
+                if (unwanted.contains(UNKNOWN)) {
+                    return false;
+                }
+                continue;
+            }
+            Set<String> wanted = include.getOrDefault(facet, Set.of());
+            if (values.stream().anyMatch(unwanted::contains) || !wanted.isEmpty() && values.stream().noneMatch(wanted::contains)) {
+                return false;
+            }
         }
-
-        public boolean presentIn(OfferFacts facts) {
-            return Boolean.TRUE.equals(value.apply(facts));
-        }
+        return true;
     }
 
     public enum View {
@@ -70,6 +71,6 @@ public record GroupFilter(View view,
     }
 
     public enum Sort {
-        NEWEST, PRICE, AREA, PRICE_PER_M2
+        NEWEST, PRICE, AREA, PRICE_PER_M2, GROOMING
     }
 }

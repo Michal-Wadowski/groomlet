@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The rules against 57 hand-labelled offers (allowed values per field, "?" where the ad does not say): 45 labelled to
- * tune and test the rules, 12 for phrasings found by mining a language model's quotes.
+ * tune and test the rules, 12 for phrasings found by mining a language model's quotes; the grooming facts (heating,
+ * floor covering, shower...) labelled for all 57 later.
  */
 class FactsExtractorTest {
 
@@ -46,6 +48,18 @@ class FactsExtractorTest {
         FIELDS.put("parking", facts -> yesNo(facts.parking()));
         FIELDS.put("residential", facts -> yesNo(facts.residential()));
         FIELDS.put("noSteps", facts -> yesNo(facts.noSteps()));
+        FIELDS.put("heating", facts -> lower(facts.heating()));
+        FIELDS.put("hotWater", facts -> lower(facts.hotWater()));
+        FIELDS.put("flooring", facts -> facts.floorings().isEmpty() ? UNKNOWN
+                : facts.floorings().stream().map(FactsExtractorTest::lower).sorted().collect(Collectors.joining("+")));
+        FIELDS.put("airConditioning", facts -> yesNo(facts.airConditioning()));
+        FIELDS.put("bathPoint", facts -> yesNo(facts.bathPoint()));
+        FIELDS.put("animals", facts -> lower(facts.animals()));
+        FIELDS.put("grooming", facts -> yesNo(facts.grooming()));
+    }
+
+    private static String lower(Enum<?> value) {
+        return value == null ? UNKNOWN : value.name().toLowerCase(Locale.ROOT);
     }
 
     private static String yesNo(Boolean value) {
@@ -60,7 +74,7 @@ class FactsExtractorTest {
         List<String> misses = new ArrayList<>();
         int checked = 0;
         for (JsonNode offer : fixture.path("offers")) {
-            Listing listing = listing(offer.path("listing"));
+            Listing listing = ListingJson.of(offer.path("listing"));
             OfferFacts facts = extractor.extract(listing, extractor.input(listing, boilerplate));
             for (Map.Entry<String, JsonNode> expected : offer.path("expected").properties()) {
                 List<String> allowed = StreamSupport.stream(expected.getValue().spliterator(), false).map(JsonNode::asString).toList();
@@ -72,20 +86,8 @@ class FactsExtractorTest {
             }
         }
 
-        assertThat(checked).isGreaterThan(500);
+        assertThat(checked).isGreaterThan(900);
         assertThat(misses).containsExactlyInAnyOrderElementsOf(KNOWN_MISSES);
-    }
-
-    private static Listing listing(JsonNode node) {
-        Map<String, String> attributes = new LinkedHashMap<>();
-        node.path("attributes").properties().forEach(entry -> attributes.put(entry.getKey(), entry.getValue().asString()));
-        return Listing.builder().source(node.path("source").asString()).externalId(node.path("externalId").asString())
-                .url(node.path("url").asString()).title(text(node, "title")).address(text(node, "address"))
-                .description(text(node, "description")).attributes(attributes).pageText(text(node, "pageText")).build();
-    }
-
-    private static String text(JsonNode node, String field) {
-        return node.path(field).isString() ? node.path(field).asString() : null;
     }
 
     private static JsonNode fixture() throws IOException {

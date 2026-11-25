@@ -1,6 +1,8 @@
 package ddns.wadosm.groomlet.enrich;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import java.util.Map;
 import java.util.Optional;
@@ -76,5 +78,14 @@ class KeywordFactsTest {
         assertThat(UseAndNotes.notes("Lokal 40 m2. Wspólnota nie zgadza się na zwierzęta. Parking pod budynkiem."))
                 .contains("Wspólnota nie zgadza się na zwierzęta.");
         assertThat(UseAndNotes.notes("Lokal 40 m2 z witryną.")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "Woda: brak; water; nie", "Lokal nie posiada klimatyzacji.; ventilation; nie", "Klimatyzacja niedostępna.; ventilation; nie",
+            "Bez prysznica.; water; ?", "Prysznica brak.; water; ?"})
+    void negationAfterOrWithAVerb(String text, String field, String expected) {
+        assertThat(Optional.ofNullable(KeywordFacts.inText(text).get(field)).map(KeywordFacts.Found::value).orElse("?"))
+                .isEqualTo(expected);
     }
 }

@@ -363,3 +363,26 @@ body:has(.popup[open]) { overflow: hidden; }
 .source-panel .description p { margin: 0 0 0.7rem; }
 .source-panel .description ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
 .source-panel .description.markdown { white-space: normal; }
+
+/* ---------- Facet filters: chips that cycle off / must have / rule out ---------- */
+.facets { margin-top: 0.7rem; }
+.filters-toggle { padding: 0.35rem 0.9rem; }
+.chip-summary { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.facet-panel { margin-top: 0.6rem; display: grid; gap: 0.45rem; }
+.facet-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.5rem; align-items: start; }
+.facet-label { color: var(--muted); font-size: 0.85rem; padding-top: 0.3rem; }
+.facet-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip { padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.82rem; font-weight: 500;
+    background: rgba(22, 163, 74, 0.12); color: #166534; box-shadow: inset 0 0 0 1px rgba(22, 163, 74, 0.45); }
+.chip.unknown { background: var(--surface-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); font-style: italic; }
+.chip.off { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); text-decoration: line-through; opacity: 0.75; }
+.chip-summary .chip.off { text-decoration: none; color: #991b1b; background: rgba(220, 38, 38, 0.08); box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.4); opacity: 1; }
+.segments { display: inline-flex; margin-top: 0.6rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); padding: 2px; }
+.segment { padding: 0.3rem 1rem; font-size: 0.85rem; background: transparent; color: var(--text); box-shadow: none; font-weight: 500; }
+.segment.active { background: var(--accent); color: var(--accent-text); }
+.badge.fit { background: rgba(22, 163, 74, 0.14); color: #166534; box-shadow: none; }
+@media (max-width: 720px) {
+    .facet-row { grid-template-columns: 1fr; gap: 0.2rem; }
+    .facet-label { padding-top: 0; }
+    .chip { padding: 0.35rem 0.75rem; }
+}

@@ -84,8 +84,45 @@ export const FACT_LABELS = [
     ['noSteps', 'bez schodów', 'schody przy wejściu'],
 ];
 
+const HEAT_LABELS = {CENTRAL: 'miejskie/centralne', ELECTRIC: 'elektryczne', GAS: 'gazowe', OTHER: 'inne'};
+export const FLOORING_LABELS = {TILES: 'płytki', VINYL: 'PCV/linoleum', CARPET: 'wykładzina', WOOD: 'parkiet/drewno', PANELS: 'panele'};
+/** Floor coverings a groomer can wash: tiles best, vinyl usable. */
+const WASHABLE_FLOORS = {TILES: true, VINYL: true, CARPET: false, WOOD: false, PANELS: false};
+
 /**
- * Short labels of the known facts: floor, use, then the yes/no facts.
+ * Facets the list can be filtered by, in the panel's order: API name, label and the values with their labels (the API
+ * values: GroupFilter / Facet on the server).
+ */
+export const FACETS = [
+    {name: 'water', label: 'Woda', values: {yes: 'jest', no: 'brak'}},
+    {name: 'toilet', label: 'WC', values: {yes: 'w lokalu', no: 'brak w lokalu (np. wspólne)'}},
+    {name: 'ventilation', label: 'Wentylacja', values: {yes: 'jest', no: 'brak'}},
+    {name: 'flooring', label: 'Podłoga', values: Object.fromEntries(Object.entries(FLOORING_LABELS).map(([key, label]) => [key.toLowerCase(), label]))},
+    {name: 'floor', label: 'Piętro', values: {basement: 'suterena', ground: 'parter', first: '1.', above1: 'wyżej niż 1.'}},
+    {name: 'heating', label: 'Ogrzewanie', values: {central: 'miejskie', electric: 'elektryczne', gas: 'gazowe', other: 'inne'}},
+    {name: 'hotWater', label: 'Ciepła woda', values: {central: 'z sieci', electric: 'elektryczna', gas: 'gazowa', other: 'inna'}},
+    {name: 'airConditioning', label: 'Klimatyzacja', values: {yes: 'jest', no: 'brak'}},
+    {name: 'parking', label: 'Parking', values: {yes: 'jest', no: 'brak'}},
+    {name: 'use', label: 'Przeznaczenie', values: Object.fromEntries(Object.entries(USE_LABELS).map(([key, label]) => [key.toLowerCase(), label]))},
+    {name: 'animals', label: 'Zwierzęta', values: {allowed: 'mile widziane', banned: 'zakaz'}},
+];
+
+/** The last chip of every facet: the places whose ad does not state it (GroupFilter.UNKNOWN on the server). */
+export const UNKNOWN_VALUE = 'unknown';
+export const UNKNOWN_LABEL = 'nie podano';
+
+/** The hidden values ("facet:value") from the "exc" query value, and back. */
+export function hiddenValues(exc) {
+    return new Set((exc ?? '').split(',').map(item => item.trim()).filter(item => item.includes(':')));
+}
+
+export function hiddenParameter(hidden) {
+    return [...hidden].join(',');
+}
+
+/**
+ * Short labels of the known facts: floor, use, the yes/no facts, then heating, hot water, floor coverings, air
+ * conditioning, a place to bathe animals, animals welcome and grooming named in the ad.
  * @returns {{text: string, positive: boolean|null}[]}
  */
 export function factChips(facts) {
@@ -97,12 +134,33 @@ export function factChips(facts) {
         chips.push({text: FLOOR_LABELS[facts.floor] ?? facts.floor, positive: null});
     }
     if (facts.use) {
-        chips.push({text: facts.useText || USE_LABELS[facts.use] || facts.use, positive: null});
+        chips.push({text: facts.useText || USE_LABELS[facts.use] || facts.use, positive: facts.use === 'OFFICE' ? false : null});
     }
     for (const [field, yes, no] of FACT_LABELS) {
         if (facts[field] === true || facts[field] === false) {
             chips.push({text: facts[field] ? yes : no, positive: field === 'residential' ? !facts[field] : facts[field]});
         }
+    }
+    if (facts.heating) {
+        chips.push({text: `ogrzewanie ${HEAT_LABELS[facts.heating] ?? facts.heating}`, positive: null});
+    }
+    if (facts.hotWater) {
+        chips.push({text: `ciepła woda: ${HEAT_LABELS[facts.hotWater] ?? facts.hotWater}`, positive: null});
+    }
+    for (const flooring of facts.flooring ?? []) {
+        chips.push({text: FLOORING_LABELS[flooring] ?? flooring, positive: WASHABLE_FLOORS[flooring] ? true : null});
+    }
+    if (facts.airConditioning === true || facts.airConditioning === false) {
+        chips.push({text: facts.airConditioning ? 'klimatyzacja' : 'bez klimatyzacji', positive: facts.airConditioning});
+    }
+    if (facts.bathPoint) {
+        chips.push({text: 'prysznic/odpływ', positive: true});
+    }
+    if (facts.animals) {
+        chips.push({text: facts.animals === 'ALLOWED' ? 'zwierzęta mile widziane' : 'zakaz zwierząt', positive: facts.animals === 'ALLOWED'});
+    }
+    if (facts.grooming) {
+        chips.push({text: 'grooming/zwierzęta w opisie', positive: true});
     }
     return chips;
 }

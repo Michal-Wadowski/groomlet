@@ -1,5 +1,7 @@
 <configuration>
     <logger name="net.dankito.readability4j" level="WARN" />
+    <!-- The keyword analyzer (a developer tool) reports through its logger -->
+    <logger name="ddns.wadosm.groomlet.enrich.KeywordReport" level="INFO" />
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern>

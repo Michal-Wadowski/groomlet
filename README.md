@@ -14,7 +14,7 @@ use, water, shop window, entrance and other facts that matter for a grooming sal
 
 | Tab | What it shows |
 |---|---|
-| Oferty | Active places in Mokotów and Ursynów, not dismissed. Filters: text in the descriptions, area and price ranges (area 30–50 m² by default), portal, sort order, district, MSI quarter, "only Służew/Ksawerów", and the facts read from the descriptions: floor, current/former use, street entrance, shop window, water, WC, parking, step-free, not in a residential building. |
+| Oferty | Active places in Mokotów and Ursynów, not dismissed. Text in the descriptions, sort order (incl. "Najlepsze dla groomera"), area and price ranges (area 30–50 m² by default), and "Filtry": chips per fact read from the descriptions (water, floor covering, floor, heating, hot water, air conditioning, parking, use, animals). A tap cycles a chip: ✓ must have, ✗ rule out, off. A place whose ad does not state a fact is never filtered out by it. |
 | Ulubione | Places marked with the star, also after the offer ended. |
 | Usunięte | Places removed with the trash button; "Przywróć" brings one back. |
 | Poza strefą | Active offers in the area range that the range filter left out (another district, or a whole-Warsaw offer that does not say where it is), to check it. |
@@ -129,7 +129,13 @@ page text. ETO notices take their text from Readability first, from their own se
 - **Fields:** floor (suterena, parter, wysoki parter, 1, 2, 3, 4+, kilka), current or former use (fryzjer/kosmetyka,
   zwierzęta, medyczny, sklep, gastronomia, biuro, magazyn, surowy), street entrance, shop window, water, sewage, WC,
   ventilation, parking, residential building, step-free entrance, and up to two of the ad's own sentences on animals,
-  noise, trade restrictions, shower, floor drain or the housing association. Unknown when the text does not say.
+  noise, trade restrictions, shower, floor drain or the housing association. For a grooming salon also: heating and
+  hot water and their source (central/city, electric, gas, other), floor coverings (tiles, PCV/linoleum, carpet, wood,
+  panels), air conditioning, a shower or floor drain in the unit, animals welcome or banned, and grooming, a vet or pet
+  care named for the unit (what it was or what it suits). Unknown when the text does not say.
+- **Grooming fit** (`GroomingFit`): water +3, shower/drain +2, tiles +2, past grooming/pet use +3, past hairdresser +2,
+  grooming named +2, animals welcome +1, WC +1; no water −5, office −2, animals banned −3, above the 1st floor −1. Only
+  sorts ("Najlepsze dla groomera") and shows a "dopasowanie +N" badge; it never hides a place.
 - **Input** (`OfferText`): title, address, the portal's parameters, the description without boilerplate, phone numbers
   and links, then the "key: value" lines and bullets of the page text that the description lacks. Boilerplate: a
   sentence of 8+ words found in the descriptions of 3+ places (an agency's or a building manager's standard text),
@@ -141,16 +147,26 @@ page text. ETO notices take their text from Readability first, from their own se
   - floor: a stated "Piętro: 2" wins, else the only storey mentioned, else the one tied to the unit ("lokal znajduje
     się na…"), not the reception's or the building's ("4-piętrowy budynek");
   - use: what the unit is or was, never a suggestion ("idealny na salon"), not the neighbourhood ("w okolicy sklepy"); a
-    salon, shop or surgery in the body counts only when it runs or ran there ("prosperujący", "dawny", "po sklepie").
+    salon, shop or surgery in the body counts only when it runs or ran there ("prosperujący", "dawny", "po sklepie");
+  - grooming facts (`GroomingFacts`, `Phrase`) on base forms of words from the Polish dictionary PoliMorf
+    (`morfologik-polish`, `PolishWords`): "psów", "psem", "psa" are all "pies", "wodą" is "woda", "dwóch" is "dwa", so one
+    rule covers every inflection; words the dictionary lacks ("groomingu", an ad without Polish letters) keep their form.
+    Heating takes the source named next to "ogrzewanie" ("ogrzewanie miejskie", "centralne ogrzewanie"), not a list of
+    costs ("energia elektryczna, c.o."); tiles not on the wall nor carpet tiles; PCV not of the windows; a shower not of
+    the building's gym or cyclists ("prysznice dla rowerzystów"); grooming not of the neighbours ("w pobliżu: weterynarz").
 - **Quality:** 57 hand-labelled offers (`src/test/resources/facts/labelled-offers.json.gz`, checked by
-  `FactsExtractorTest`), one known miss in 600+ fields. A language model (LFM3 1.7B of redmi-llm) was tried first and
+  `FactsExtractorTest`), one known miss in 900+ fields. A language model (LFM3 1.7B of redmi-llm) was tried first and
   dropped: on the same offers it guessed and misread negation, shared toilets and suggestions (about 75 % right alone,
   worse when judging its own quotes). It served once, offline, to find phrasings the rules missed: from its quotes in 767
   offers, 7 rules were added, each with a labelled offer.
 - **Re-reading:** an offer is read again when its text changes or the rules do (`FactsExtractor.VERSION`, part of the
   input hash): raise it with every rule change. Enabled on minipc (`groomlet.facts.enabled`); locally Status →
   "Odczytaj teraz" (`POST /api/enrich`).
-- The filters on facts show only places whose facts are known.
+- **Keyword analyzer** (`src/test/java/.../enrich/KeywordReport.java`, a developer tool) on a JSON-lines export of the
+  offers (`mongoexport -d groomlet -c offers`): `words <file> pies woda` lists each base form's contexts across the ads
+  (to find phrasings the rules miss), `facts <file>` counts each fact's values with evidence, `offers <file>` prints
+  every offer's facts (to label offers). Run with the test classpath:
+  `java -cp "target/test-classes:target/classes:$(./mvnw -q dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=/dev/stdout)" ddns.wadosm.groomlet.enrich.KeywordReport words offers.jsonl pies`.
 
 ## Joining the same place from several portals
 

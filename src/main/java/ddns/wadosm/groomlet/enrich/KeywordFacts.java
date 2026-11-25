@@ -37,7 +37,7 @@ final class KeywordFacts {
         }
     }
 
-    private static final String NEGATION = "(?:brak|bez|nie ma|nie posiada|nie posiadaja)\\s+(?:\\w+\\s+){0,2}";
+    private static final String NEGATION = "(?:brak|bez|nie ma|nie posiada|nie posiadaja|nie jest)\\s+(?:\\w+\\s+){0,2}";
     /** Facilities of the building, not of the unit: "toalety w częściach wspólnych", "toaleta poza lokalem". */
     private static final String SHARED = "(?:wspoln|na korytarzu|w korytarzu|poza lokalem|w czesciach wspolnych|na pietrze)";
     private static final String NOT_SHARED = "(?!\\w* .{0,70}" + SHARED + ")";
@@ -50,7 +50,7 @@ final class KeywordFacts {
         DETECTORS.put("shopWindow", List.of(Rule.of(NO, saidNo("witryn")), Rule.of(YES, "witryn|okna wystawow|wystawow")));
         DETECTORS.put("water", List.of(Rule.of(NO, saidNo("(wod|umywal)")),
                 Rule.of(YES, "(?<!kawa )(?<!herbata i )(?<!herbata )\\bwod[ayz]?\\b(?! w cenie)(?! mineraln)|\\bwode\\b|wod kan|umywal|zlew|"
-                        + "\\blazienk" + NOT_SHARED + "|prysznic" + NOT_SHARED)));
+                        + "\\blazienk" + NOT_SHARED + "|(?<!bez )(?<!brak )(?<!nie ma )prysznic(?!\\w* brak)" + NOT_SHARED)));
         DETECTORS.put("sewage", List.of(Rule.of(NO, saidNo("(kanaliz|wc)")),
                 Rule.of(YES, "kanaliz|wod kan|odplyw|\\bwc\\b(?! .{0,70}" + SHARED + ")|toalet" + NOT_SHARED + "|\\blazienk" + NOT_SHARED)));
         DETECTORS.put("toilet", List.of(
@@ -59,7 +59,7 @@ final class KeywordFacts {
                 Rule.of(YES, "\\bwc\\b|toalet|\\blazienk|pomieszczen\\w* sanitarn\\w* [1-9]|czesc\\w* sanitarn|wezel sanitarn")));
         // Air conditioning or mechanical ventilation: one "yes" is enough
         DETECTORS.put("ventilation", List.of(
-                Rule.of(YES, "(?<!brak )(?<!bez )(?<!nie ma )klimatyz\\w*\\b(?! ?:? ?nie\\b)|(?<!brak )(?<!bez )wentylac\\w* (mechaniczn|wymuszon)\\w*\\b(?! ?:? ?nie\\b)|wyciag(?! kuchenn)|rekuperac"),
+                Rule.of(YES, "(?<!brak )(?<!bez )(?<!nie ma )(?<!nie posiada )(?<!nie jest )klimatyz\\w*\\b(?! ?:? ?(nie|brak|niedostep\\w*)\\b)|(?<!brak )(?<!bez )wentylac\\w* (mechaniczn|wymuszon)\\w*\\b(?! ?:? ?nie\\b)|wyciag(?! kuchenn)|rekuperac"),
                 Rule.of(NO, saidNo("(klimaty|wentyl)"))));
         DETECTORS.put("parking", List.of(Rule.of(NO, saidNo("(parking|miejsc\\w* (postoj|parking))")),
                 Rule.of(YES, "parking|miejsc\\w* (postoj|parkingow|do parkowania)|garaz|parkowani")));
@@ -111,7 +111,7 @@ final class KeywordFacts {
 
     /** "Brak klimatyzacji", or "Klimatyzacja: Nie" in a portal's parameter list. */
     private static String saidNo(String stem) {
-        return NEGATION + stem + "|\\b" + stem + "\\w* ?:? ?nie\\b";
+        return NEGATION + stem + "|\\b" + stem + "\\w* ?:? ?(nie|brak|niedostep\\w*)\\b";
     }
 
     /**

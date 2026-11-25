@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {factChips, formatAge, formatArea, formatLocation, formatPrice, formatRate, markdownBlocks} from '../../main/resources/public/js/format.js';
+import {factChips, hiddenParameter, hiddenValues, formatAge, formatArea, formatLocation, formatPrice, formatRate, markdownBlocks} from '../../main/resources/public/js/format.js';
 
 test('prices and areas in Polish notation', () => {
     // Polish notation groups thousands only from five digits
@@ -44,4 +44,17 @@ test('markdown description becomes paragraphs and lists with bold spans', () => 
         [{text: 'Witryna.', bold: false}]]});
     assert.deepEqual(blocks[1].items.map(item => item[0].text), ['WC', 'woda']);
     assert.equal(blocks[2].type, 'p');
+});
+
+test('hidden values round-trip through the query', () => {
+    const hidden = hiddenValues('use:office, water:unknown,junk');
+    assert.deepEqual([...hidden], ['use:office', 'water:unknown']);
+    hidden.delete('use:office');
+    assert.equal(hiddenParameter(hidden), 'water:unknown');
+});
+
+test('grooming facts as labels', () => {
+    const texts = factChips({heating: 'ELECTRIC', flooring: ['TILES', 'CARPET'], bathPoint: true, animals: 'BANNED'})
+        .map(chip => `${chip.text}${chip.positive === true ? '+' : chip.positive === false ? '-' : ''}`);
+    assert.deepEqual(texts, ['ogrzewanie elektryczne', 'płytki+', 'wykładzina', 'prysznic/odpływ+', 'zakaz zwierząt-']);
 });

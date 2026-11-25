@@ -1,6 +1,7 @@
 package ddns.wadosm.groomlet.group;
 
 import ddns.wadosm.groomlet.enrich.Enrichment;
+import ddns.wadosm.groomlet.enrich.GroomingFit;
 import ddns.wadosm.groomlet.enrich.EnrichmentStore;
 import ddns.wadosm.groomlet.enrich.OfferFacts;
 import ddns.wadosm.groomlet.image.DifferenceHash;
@@ -86,7 +87,8 @@ public class GroupViews {
                           boolean core,
                           @Nullable Location location,
                           @Nullable OfferFacts facts,
-                          boolean factsPending) {
+                          boolean factsPending,
+                          int groomingScore) {
     }
 
     @Serdeable
@@ -125,13 +127,11 @@ public class GroupViews {
                 .map(group -> new Entry(group, snapshot.members(group)))
                 .filter(entry -> !entry.members().isEmpty())
                 .filter(entry -> matchesView(entry, filter.view()))
-                .filter(entry -> filter.source() == null || entry.members().stream().anyMatch(offer -> offer.source().equals(filter.source())))
                 .filter(entry -> words.isEmpty() || matchesWords(entry.members(), words))
                 .map(entry -> summary(entry.group(), entry.members(), read))
                 .filter(summary -> within(summary.area(), filter.areaMin(), filter.areaMax()))
                 .filter(summary -> within(summary.price(), filter.priceMin(), filter.priceMax()))
-                .filter(summary -> matchesPlace(summary, filter))
-                .filter(summary -> matchesFacts(summary.facts(), filter))
+                .filter(summary -> filter.lists(summary.facts()))
                 .sorted(comparator(filter.sort()))
                 .toList();
     }
@@ -162,23 +162,6 @@ public class GroupViews {
         };
     }
 
-    private static boolean matchesPlace(Summary summary, GroupFilter filter) {
-        Optional<Location> location = Optional.ofNullable(summary.location());
-        return (!filter.coreOnly() || summary.core())
-                && (filter.district() == null || location.map(Location::districts).orElse(List.of()).contains(filter.district()))
-                && (filter.quarter() == null || location.map(Location::quarter).filter(filter.quarter()::equals).isPresent());
-    }
-
-    private static boolean matchesFacts(@Nullable OfferFacts facts, GroupFilter filter) {
-        if (filter.maxFloor() == null && filter.use() == null && filter.features().isEmpty()) {
-            return true;
-        }
-        return facts != null
-                && (filter.maxFloor() == null || facts.floor() != null && facts.floor().level() <= filter.maxFloor())
-                && (filter.use() == null || filter.use() == facts.use())
-                && filter.features().stream().allMatch(feature -> feature.presentIn(facts));
-    }
-
     private static boolean matchesWords(List<Offer> members, List<String> words) {
         String text = members.stream().map(Offer::listing)
                 .map(listing -> listing.title() + " " + listing.address() + " " + listing.description())
@@ -200,6 +183,7 @@ public class GroupViews {
             case PRICE -> Comparator.comparing(Summary::price, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(newest);
             case AREA -> Comparator.comparing(Summary::area, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(newest);
             case PRICE_PER_M2 -> Comparator.comparing(Summary::pricePerM2, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(newest);
+            case GROOMING -> Comparator.comparingInt(Summary::groomingScore).reversed().thenComparing(newest);
         };
     }
 
@@ -214,6 +198,8 @@ public class GroupViews {
         Instant firstSeen = members.stream().map(Offer::firstSeenAt).min(Comparator.naturalOrder()).orElseThrow();
         Photos photos = pooledImages(ordered, DETAIL_IMAGES);
         List<String> pooled = photos.shown();
+        OfferFacts facts = OfferFacts.merge(ordered.stream().map(offer -> read.get(offer.id())).filter(Objects::nonNull).filter(Enrichment::done)
+                .map(Enrichment::facts).filter(Objects::nonNull).toList()).orElse(null);
         return new Summary(
                 group.id(),
                 listing.title(),
@@ -240,10 +226,10 @@ public class GroupViews {
                 listing.expiresAt(),
                 members.stream().anyMatch(Offer::core),
                 bestLocation(ordered),
-                OfferFacts.merge(ordered.stream().map(offer -> read.get(offer.id())).filter(Objects::nonNull).filter(Enrichment::done)
-                        .map(Enrichment::facts).filter(Objects::nonNull).toList()).orElse(null),
+                facts,
                 ordered.stream().filter(offer -> offer.active() && offer.inZone())
-                        .anyMatch(offer -> !Optional.ofNullable(read.get(offer.id())).map(Enrichment::done).orElse(false)));
+                        .anyMatch(offer -> !Optional.ofNullable(read.get(offer.id())).map(Enrichment::done).orElse(false)),
+                GroomingFit.score(facts));
     }
 
     /**

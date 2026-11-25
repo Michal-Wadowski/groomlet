@@ -30,7 +30,16 @@ const OFFER_ROUTE = 'offer';
 function route() {
     const [path, query = ''] = location.hash.slice(1).split('?');
     const [name, argument] = path.split('/');
-    return {name: VIEWS[name] ? name : DEFAULT_ROUTE, offer: name === OFFER_ROUTE ? argument : null, parameters: new URLSearchParams(query)};
+    if (name === OFFER_ROUTE) {
+        return {...listRoute(detail.listAddress() ?? ''), offer: argument};
+    }
+    return {...listRoute(location.hash), offer: null};
+}
+
+/** The list view and its filters from a list address ("#offers?areaMin=30"). */
+function listRoute(hash) {
+    const [name, query = ''] = hash.replace(/^#/, '').split('?');
+    return {name: VIEWS[name] ? name : DEFAULT_ROUTE, parameters: new URLSearchParams(query)};
 }
 
 /** Replaces only the query of the current view (filters), without a history entry per keystroke. */

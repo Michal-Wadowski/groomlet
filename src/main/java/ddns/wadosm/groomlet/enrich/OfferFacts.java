@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * What the language model read from an offer's text. Every field is null when the text does not say.
+ * What the keyword rules read from an offer's text. Every field is null (a list empty) when the text does not say.
  *
  * @param floor          the storey the unit is on
  * @param use            what the unit is or was used for ("dawny salon fryzjerski"), not what it could be used for
@@ -19,6 +19,12 @@ import java.util.function.Function;
  * @param residential    in a residential building (neighbours above)
  * @param noSteps        step-free entrance
  * @param notes          what the ad says about animals, noise, trade restrictions, shower or floor drain
+ * @param heating        what heats the unit
+ * @param hotWater       what heats its water
+ * @param flooring       floor coverings named in the ad
+ * @param bathPoint      a shower, bathtub or floor drain in the unit: a place to bathe animals
+ * @param animals        whether animals are welcome
+ * @param grooming       grooming, a vet or pet care named for the unit: what it was, or what it suits
  */
 @Serdeable
 public record OfferFacts(@Nullable Floor floor,
@@ -33,7 +39,14 @@ public record OfferFacts(@Nullable Floor floor,
                          @Nullable Boolean parking,
                          @Nullable Boolean residential,
                          @Nullable Boolean noSteps,
-                         @Nullable String notes) {
+                         @Nullable String notes,
+                         @Nullable Heat heating,
+                         @Nullable Heat hotWater,
+                         @Nullable List<Flooring> flooring,
+                         @Nullable Boolean airConditioning,
+                         @Nullable Boolean bathPoint,
+                         @Nullable Animals animals,
+                         @Nullable Boolean grooming) {
 
     /**
      * The facts of several offers of one place: each field from the first offer that has it.
@@ -47,7 +60,15 @@ public record OfferFacts(@Nullable Floor floor,
                 first(all, OfferFacts::streetEntrance), first(all, OfferFacts::shopWindow), first(all, OfferFacts::water),
                 first(all, OfferFacts::sewage), first(all, OfferFacts::toilet), first(all, OfferFacts::ventilation),
                 first(all, OfferFacts::parking), first(all, OfferFacts::residential), first(all, OfferFacts::noSteps),
-                first(all, OfferFacts::notes)));
+                first(all, OfferFacts::notes), first(all, OfferFacts::heating), first(all, OfferFacts::hotWater),
+                all.stream().map(OfferFacts::floorings).flatMap(List::stream).distinct().toList(),
+                first(all, OfferFacts::airConditioning), first(all, OfferFacts::bathPoint), first(all, OfferFacts::animals),
+                first(all, OfferFacts::grooming)));
+    }
+
+    /** Stored facts read by older rules have no flooring. */
+    public List<Flooring> floorings() {
+        return flooring == null ? List.of() : flooring;
     }
 
     private static <T> T first(List<OfferFacts> all, Function<OfferFacts, T> field) {
@@ -87,6 +108,18 @@ public record OfferFacts(@Nullable Floor floor,
         static Optional<Floor> byLabel(String label) {
             return Arrays.stream(values()).filter(floor -> floor.label.equals(label)).findFirst();
         }
+    }
+
+    public enum Heat {
+        CENTRAL, ELECTRIC, GAS, OTHER
+    }
+
+    public enum Flooring {
+        TILES, VINYL, CARPET, WOOD, PANELS
+    }
+
+    public enum Animals {
+        ALLOWED, BANNED
     }
 
     public enum Use {

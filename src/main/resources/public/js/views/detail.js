@@ -2,6 +2,7 @@ import {fetchGroup, setDismissed, setFavorite, splitOffer} from '../api.js';
 import {details, el, errorBox, replaceChildren, photoHandlers} from '../dom.js';
 import {factChips, formatArea, formatDate, formatDateTime, formatLocation, formatPrice, formatRate, markdownBlocks} from '../format.js';
 import {icon} from '../icons.js';
+import {fitBadge} from './offers.js';
 
 const ZONE_COLOR = '#7c3aed';
 const MAP_ZOOM = 15;
@@ -11,6 +12,11 @@ let openedId = null;
 let listHash = null;
 let openedMap = null;
 let onChange = () => {};
+
+/** The list's address behind the open window, so the list keeps its filters while the window shows the place's address. */
+export function listAddress() {
+    return listHash;
+}
 
 /** The list reloads after a change made in the window (favourite, remove, split). */
 export function setUpDialog(changed) {
@@ -88,6 +94,7 @@ function view(group, map) {
                 el('span', {class: 'offer-area'}, formatArea(summary.area)),
                 el('span', {class: 'offer-rate'}, formatRate(summary.pricePerM2))),
             summary.address ? el('div', {class: 'offer-address'}, icon('pin'), summary.address) : null,
+            fitBadge(summary.groomingScore),
             summary.location || summary.core ? el('div', {class: 'offer-location'},
                 summary.core ? el('span', {class: 'badge core'}, 'Służew/Ksawerów') : null,
                 formatLocation(summary.location), summary.location ? el('span', {class: 'hint'}, ` (${summary.location.reason})`) : null) : null,
